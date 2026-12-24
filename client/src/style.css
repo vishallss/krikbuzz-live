@@ -16,3 +16,4 @@
 .auth-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
 .auth form input{width:100%;min-height:44px}
 @media(max-width:360px){.home,.centre,.auth{width:calc(100% - 24px)}.centre nav{gap:8px}.brand{font-size:16px}.connection{font-size:10px}.theme{font-size:12px;padding:6px}.scoreboard{padding:16px}.scoreboard h1{letter-spacing:-2px}.card form{flex-wrap:wrap}.card form input{flex-basis:100%}.card form button{flex:1}.tabs button{padding:11px 9px;font-size:13px}}
+.push-button{margin-top:14px;padding:9px 12px;border:1px solid var(--accent);border-radius:5px;background:transparent;color:var(--accent)}.light .push-button{color:#365a00;border-color:#365a00}
