@@ -38,7 +38,7 @@ Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequenc
 
 ## Design decisions and assumptions
 
-- Demo is fictional T20 with two innings. Each cycle completes when the chase passes the first innings total or the second innings reaches 20 overs or 10 wickets, stores both innings and the winner or tie, then starts a new live cycle after a 15-second result pause. Sequence never resets. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
+- Demo is fictional T20 with two innings. Each cycle completes when the chase passes the first innings total or the second innings reaches 20 overs or 10 wickets, stores both innings and the winner or tie, then starts a new live cycle after a 15-second result pause. Each completed innings stores and broadcasts three grounded highlights; sequence never resets. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
 - Reconnecting fans provide their last sequence; hub subscribes first, replays stored later balls, buffers concurrent live deliveries, then flushes unique ascending sequences.
 - Ask uses fixed server-side query branches and formats answers from computed database stats; user text cannot request arbitrary database execution. Optional Gemini/Groq only selects an allowlisted query label. Numeric output is composed by the server, never accepted from the model. Provider credentials are not required; deterministic routing is always available.
 - Chat uses AI moderation when a provider key is configured, with a local English/Hindi blocklist fallback and a five-message-per-ten-second limit in Mongo. The WebSocket hub is single-instance; Redis pub/sub is not configured.

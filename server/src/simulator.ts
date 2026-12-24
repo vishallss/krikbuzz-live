@@ -2,7 +2,7 @@ import { Ball } from "./models/Ball.js";
 import { Match } from "./models/Match.js";
 import { scoreInnings, type BallRecord } from "@krikbuzz/shared";
 import { publishBall,publishMessage } from "./realtime.js";
-import {onCommittedBall} from "./services/ballEvents.js";
+import {onCommittedBall,persistInningsSummary} from "./services/ballEvents.js";
 
 const teams = [
  { name:"Harbour Hawks", shortName:"HH", players:["Aarav Mehta","Rohan Iyer","Kabir Shah","Dev Malhotra","Neil Joseph","Arjun Rao","Vihaan Das","Ishaan Sen","Karan Gill","Sameer Khan","Yash Patel"] },
@@ -62,7 +62,7 @@ export async function nextDemoBall(id="demo") {
   let rows=await Ball.find({matchId:id,cycle:match.cycle,innings:match.innings}).sort({seq:1}).lean();
   let balls=rows.map(b=>({...b,timestamp:b.timestamp.toISOString()})) as BallRecord[];
   let score=scoreInnings(balls);const transition=inningsTransition(match,score);
-  if(transition){const priorScores=[...(match.inningsScores??[]),{innings:match.innings,cycle:match.cycle,runs:score.runs,wickets:score.wickets,legalBalls:score.legalBalls}];const changed=await Match.updateOne({matchId:id,cycle:match.cycle,seq:match.seq},{$set:{...transition,inningsScores:priorScores},...("result" in transition?{$push:{results:transition.result}}:{})});if(changed.modifiedCount!==1)throw new Error("Innings transition conflict");match=await Match.findOne({matchId:id});if(!match)return null;if(match.status==="complete"){publishMessage(id,{type:"match_result",status:match.status,result:match.result,results:match.results,inningsScores:match.inningsScores});return null}rows=[];balls=[];score=scoreInnings(balls);}
+  if(transition){const completedCycle=match.cycle,completedInnings=match.innings;const priorScores=[...(match.inningsScores??[]),{innings:completedInnings,cycle:completedCycle,runs:score.runs,wickets:score.wickets,legalBalls:score.legalBalls}];const changed=await Match.updateOne({matchId:id,cycle:match.cycle,seq:match.seq},{$set:{...transition,inningsScores:priorScores},...("result" in transition?{$push:{results:transition.result}}:{})});if(changed.modifiedCount!==1)throw new Error("Innings transition conflict");match=await Match.findOne({matchId:id});if(!match)return null;void persistInningsSummary(id,completedCycle,completedInnings).catch(error=>console.error("innings summary error",error));if(match.status==="complete"){publishMessage(id,{type:"match_result",status:match.status,result:match.result,results:match.results,inningsScores:match.inningsScores});return null}rows=[];balls=[];score=scoreInnings(balls);}
   const batting=teams[(match.innings-1)%2].players.map(p=>p.name),bowling=teams[match.innings%2].players.map(p=>p.name);
   const out=new Set(balls.filter(b=>b.wicket).map(b=>b.wicket!.playerOut));const active=batting.filter(n=>!out.has(n));
   const {striker,nonStriker}=resolveNextBatters(balls,active);const delivery=chooseDelivery();
