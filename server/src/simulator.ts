@@ -1,7 +1,7 @@
 import { Ball } from "./models/Ball.js";
 import { Match } from "./models/Match.js";
 import { scoreInnings, type BallRecord } from "@krikbuzz/shared";
-import { publishBall } from "./realtime.js";
+import { publishBall,publishMessage } from "./realtime.js";
 import {onCommittedBall} from "./services/ballEvents.js";
 
 const teams = [
@@ -46,18 +46,23 @@ function chooseDelivery() {
  for(const [runsBat,weight] of outcomes){n-=weight;if(n<0)return {runsBat,extras:{type:null,runs:0},wicket:null};}
  return {runsBat:1,extras:{type:null,runs:0},wicket:null};
 }
+export function decideMatchResult(firstRuns:number,secondRuns:number,secondWickets:number,firstTeam:string,secondTeam:string,cycle:number){if(firstRuns===secondRuns)return {cycle,winnerTeam:null,summary:"Match tied",marginRuns:0,marginWickets:0};if(firstRuns>secondRuns)return {cycle,winnerTeam:firstTeam,summary:`${firstTeam} won by ${firstRuns-secondRuns} runs`,marginRuns:firstRuns-secondRuns,marginWickets:0};const marginWickets=Math.max(0,10-secondWickets);return {cycle,winnerTeam:secondTeam,summary:`${secondTeam} won by ${marginWickets} wickets`,marginRuns:0,marginWickets}}
 function inningsTransition(match:any,score:ReturnType<typeof scoreInnings>) {
- if(score.legalBalls<120&&score.wickets<10)return null;
- return match.innings===1 ? {innings:2,score:{runs:0,wickets:0,legalBalls:0}} : {cycle:match.cycle+1,innings:1,status:"live",score:{runs:0,wickets:0,legalBalls:0}};
+ if(match.innings===1){if(score.legalBalls<120&&score.wickets<10)return null;return {innings:2,score:{runs:0,wickets:0,legalBalls:0}}}
+ const first=match.inningsScores?.find((row:any)=>row.cycle===match.cycle&&row.innings===1);
+ if(!first)throw new Error("First innings score is missing");
+ if(score.runs<=first.runs&&score.legalBalls<120&&score.wickets<10)return null;
+ const result=decideMatchResult(first.runs,score.runs,score.wickets,match.teams[0].shortName,match.teams[1].shortName,match.cycle);
+ return {status:"complete",result};
 }
 export async function nextDemoBall(id="demo") {
  const pending=flights.get(id);if(pending)return pending;
  const operation=(async()=>{
-  let match=await Match.findOne({matchId:id});if(!match)return null;
+  let match=await Match.findOne({matchId:id});if(!match||match.status==="complete")return null;
   let rows=await Ball.find({matchId:id,cycle:match.cycle,innings:match.innings}).sort({seq:1}).lean();
   let balls=rows.map(b=>({...b,timestamp:b.timestamp.toISOString()})) as BallRecord[];
   let score=scoreInnings(balls);const transition=inningsTransition(match,score);
-  if(transition){const priorScores=[...(match.inningsScores??[]),{innings:match.innings,cycle:match.cycle,runs:score.runs,wickets:score.wickets,legalBalls:score.legalBalls}];const changed=await Match.updateOne({matchId:id,cycle:match.cycle,seq:match.seq},{$set:{...transition,inningsScores:priorScores}});if(changed.modifiedCount!==1)throw new Error("Innings transition conflict");match=await Match.findOne({matchId:id});if(!match)return null;rows=[];balls=[];score=scoreInnings(balls);}
+  if(transition){const priorScores=[...(match.inningsScores??[]),{innings:match.innings,cycle:match.cycle,runs:score.runs,wickets:score.wickets,legalBalls:score.legalBalls}];const changed=await Match.updateOne({matchId:id,cycle:match.cycle,seq:match.seq},{$set:{...transition,inningsScores:priorScores}});if(changed.modifiedCount!==1)throw new Error("Innings transition conflict");match=await Match.findOne({matchId:id});if(!match)return null;if(match.status==="complete"){publishMessage(id,{type:"match_result",status:match.status,result:match.result,inningsScores:match.inningsScores});return null}rows=[];balls=[];score=scoreInnings(balls);}
   const batting=teams[(match.innings-1)%2].players.map(p=>p.name),bowling=teams[match.innings%2].players.map(p=>p.name);
   const out=new Set(balls.filter(b=>b.wicket).map(b=>b.wicket!.playerOut));const active=batting.filter(n=>!out.has(n));
   const {striker,nonStriker}=resolveNextBatters(balls,active);const delivery=chooseDelivery();
@@ -82,4 +87,4 @@ export async function nextDemoBall(id="demo") {
 }
 export const DEMO_BALL_INTERVAL_MS=2500;export const DEMO_PREDICTION_WINDOW_MS=15000;
 export function demoBallDelay(ball:Pick<BallRecord,"ballInOver"|"extras">|null){const legal=ball&&ball.extras?.type!=="wide"&&ball.extras?.type!=="no-ball";return legal&&ball.ballInOver===6?DEMO_PREDICTION_WINDOW_MS:DEMO_BALL_INTERVAL_MS}
-export function startDemoLoop(){stopped=false;const run=async()=>{while(!stopped){const started=Date.now();let delay=DEMO_BALL_INTERVAL_MS;try{delay=demoBallDelay(await nextDemoBall());}catch(e){console.error("simulator error",e);}await pause(Math.max(0,delay-(Date.now()-started)));}};void run();return()=>{stopped=true;};}
+export function startDemoLoop(){stopped=false;const run=async()=>{while(!stopped){const started=Date.now();let delay=DEMO_BALL_INTERVAL_MS;try{const ball=await nextDemoBall();if(!ball){stopped=true;break}delay=demoBallDelay(ball)}catch(e){console.error("simulator error",e);}await pause(Math.max(0,delay-(Date.now()-started)));}};void run();return()=>{stopped=true;};}

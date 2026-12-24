@@ -25,7 +25,7 @@ Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequenc
 
 - `GET /api/health` → `{status:"ok"}`
 - `POST /api/auth/signup` `{email,password,name}` and `POST /api/auth/login` `{email,password}` → `{token,user}`
-- `GET /api/matches` → match summaries
+- `GET /api/matches` → match summaries with innings totals and a final result when complete
 - `GET /api/matches/:id/balls?since=N` → `{balls}` ordered by increasing sequence
 - `POST /api/matches/:id/predictions` `{innings,over,bucket}`; bucket `0-5`, `6-10`, `11+`; one per user/over, locked at first ball
 - `GET /api/matches/:id/leaderboard` → `{leaderboard:[rank,name,points,accuracy]}`
@@ -38,7 +38,7 @@ Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequenc
 
 ## Design decisions and assumptions
 
-- Demo is fictional T20, two innings per cycle, sequence never resets. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
+- Demo is fictional T20 with two innings. It completes when the chase passes the first innings total or the second innings reaches 20 overs or 10 wickets, then stores both innings and the winner or tie. Sequence never resets. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
 - Reconnecting fans provide their last sequence; hub subscribes first, replays stored later balls, buffers concurrent live deliveries, then flushes unique ascending sequences.
 - Ask uses fixed server-side query branches and formats answers from computed database stats; user text cannot request arbitrary database execution. Optional Gemini/Groq only selects an allowlisted query label. Numeric output is composed by the server, never accepted from the model. Provider credentials are not required; deterministic routing is always available.
 - Chat uses a local English/Hindi blocklist fallback and sliding-window count in Mongo. Redis sharing and model-backed moderation require an external Redis/LLM configuration and are not active in this local setup.
