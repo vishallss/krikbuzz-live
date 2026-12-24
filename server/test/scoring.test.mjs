@@ -1,0 +1,9 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {scoreInnings} from "../../shared/dist/index.js";
+const ball=(seq,extras={type:null,runs:0},runsBat=0,wicket=null,striker="Batter One",bowler="Bowler One")=>({matchId:"demo",cycle:1,seq,innings:1,over:Math.floor((seq-1)/6),ballInOver:((seq-1)%6)+1,striker,nonStriker:"Batter Two",bowler,runsBat,extras,wicket,commentary:"",timestamp:new Date().toISOString()});
+test("wides and no-balls score runs without counting legal balls",()=>{const s=scoreInnings([ball(1,{type:"wide",runs:1}),ball(2,{type:"no-ball",runs:1},4),ball(3,{type:null,runs:0},4)]);assert.equal(s.runs,10);assert.equal(s.legalBalls,1);assert.equal(s.overs,"0.1");assert.equal(s.extras,2);assert.equal(s.batters["Batter One"].balls,2)});
+test("strike batter runs and batting boundaries are tracked",()=>{const s=scoreInnings([ball(1,{type:null,runs:0},4),ball(2,{type:null,runs:0},6)]);assert.equal(s.batters["Batter One"].runs,10);assert.equal(s.batters["Batter One"].fours,1);assert.equal(s.batters["Batter One"].sixes,1)});
+test("run outs count as wickets without crediting the bowler",()=>{const s=scoreInnings([ball(1,{type:null,runs:0},0,{type:"run out",playerOut:"Batter One",fielder:"Bowler One"})]);assert.equal(s.wickets,1);assert.equal(s.bowlers["Bowler One"].wickets,0);assert.equal(s.batters["Batter One"].out,true)});
+test("partnership resets at a wicket and fall of wickets records score",()=>{const s=scoreInnings([ball(1,{type:null,runs:0},2),ball(2,{type:null,runs:0},1, {type:"caught",playerOut:"Batter One",fielder:"Fielder"})]);assert.deepEqual(s.partnership,{runs:0,legalBalls:0});assert.equal(s.fallOfWickets[0].score,3);assert.equal(s.bowlers["Bowler One"].wickets,1)});
+test("bowling maiden is counted for a completed scoreless over",()=>{const s=scoreInnings(Array.from({length:6},(_,i)=>ball(i+1,{type:null,runs:0})));assert.equal(s.overs,"1.0");assert.equal(s.bowlers["Bowler One"].maidens,1)});

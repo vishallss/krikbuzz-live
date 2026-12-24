@@ -1,0 +1,10 @@
+import {Router} from "express";
+import {z} from "zod";
+import {Ball} from "../models/Ball.js";
+import {Match} from "../models/Match.js";
+import {AuthRequest,requireAuth,requireRole} from "../middleware/auth.js";
+import {nextDemoBall} from "../simulator.js";
+export const matchesRouter=Router();
+matchesRouter.get("/",async(_req,res,next)=>{try{const matches=await Match.find().lean();res.json(matches.map(m=>({id:m.matchId,status:m.status,format:m.format,cycle:m.cycle,seq:m.seq,innings:m.innings,score:m.score,teams:m.teams}))) }catch(e){next(e)}});
+matchesRouter.get("/:id/balls",async(req,res,next)=>{const parsed=z.coerce.number().int().min(0).safeParse(req.query.since??0);if(!parsed.success)return res.status(422).json({error:"validation_error",message:"since must be a non-negative integer"});try{const match=await Match.findOne({matchId:req.params.id}).lean();if(!match)return res.status(404).json({error:"not_found",message:"Match not found"});const balls=await Ball.find({matchId:req.params.id,seq:{$gt:parsed.data}}).sort({seq:1}).lean();res.json({balls:balls.map(b=>({...b,timestamp:b.timestamp.toISOString()}))})}catch(e){next(e)}});
+matchesRouter.post("/:id/simulate",requireAuth,requireRole("admin"),async(req:AuthRequest,res,next)=>{try{const id=Array.isArray(req.params.id)?req.params.id[0]:req.params.id;const ball=await nextDemoBall(id);if(!ball)return res.status(404).json({error:"not_found",message:"Match not found"});res.status(201).json({ball})}catch(e){next(e)}});

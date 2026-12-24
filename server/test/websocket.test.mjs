@@ -1,0 +1,9 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import mongoose from "mongoose";
+import {WebSocket} from "ws";
+import {attachWebSocket,closeWebSocket,publishBall} from "../dist/realtime.js";
+import {Ball} from "../dist/models/Ball.js";
+const available=await new Promise(resolve=>{const s=createServer();s.listen(0,"127.0.0.1",()=>{const a=s.address();s.close(()=>resolve(a.port))})});
+test("WS replays in order and buffers live deliveries during replay",async t=>{await mongoose.connect(process.env.MONGODB_URI??"mongodb://127.0.0.1:27017/krikbuzz-test");const server=createServer();attachWebSocket(server);await new Promise(r=>server.listen(0,"127.0.0.1",r));const addr=server.address();const client=new WebSocket(`ws://127.0.0.1:${addr.port}/ws?matchId=ws-test&since=0`);const received=[];client.on("message",m=>received.push(JSON.parse(m.toString())));await new Promise(r=>client.once("open",r));for(let seq=1;seq<=3;seq++)await Ball.create({matchId:"ws-test",cycle:1,seq,innings:1,over:0,ballInOver:seq,striker:"A",nonStriker:"B",bowler:"C",runsBat:1,extras:{type:null,runs:0},commentary:"",timestamp:new Date()});publishBall("ws-test",{matchId:"ws-test",cycle:1,seq:4,innings:1,over:0,ballInOver:4,striker:"A",nonStriker:"B",bowler:"C",runsBat:1,extras:{type:null,runs:0},commentary:"",timestamp:new Date().toISOString()});await new Promise(r=>setTimeout(r,100));for(let i=0;i<3;i++)publishBall("ws-test",{matchId:"ws-test",cycle:1,seq:5+i,innings:1,over:0,ballInOver:5+i,striker:"A",nonStriker:"B",bowler:"C",runsBat:1,extras:{type:null,runs:0},commentary:"",timestamp:new Date().toISOString()});await new Promise(r=>setTimeout(r,250));assert.deepEqual(received.map(m=>m.seq),[1,2,3,4,5,6,7]);client.close();closeWebSocket();await new Promise(r=>server.close(r));await Ball.deleteMany({matchId:"ws-test"});await mongoose.disconnect();});

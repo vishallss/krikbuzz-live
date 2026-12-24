@@ -1,0 +1,82 @@
+import { Ball } from "./models/Ball.js";
+import { Match } from "./models/Match.js";
+import { scoreInnings, type BallRecord } from "@krikbuzz/shared";
+import { publishBall } from "./realtime.js";
+
+const teams = [
+ { name:"Harbour Hawks", shortName:"HH", players:["Aarav Mehta","Rohan Iyer","Kabir Shah","Dev Malhotra","Neil Joseph","Arjun Rao","Vihaan Das","Ishaan Sen","Karan Gill","Sameer Khan","Yash Patel"] },
+ { name:"Valley Vipers", shortName:"VV", players:["Aditya Nair","Rehan Kapoor","Manav Bedi","Dhruv Sethi","Pranav Roy","Sahil Menon","Ayaan Bose","Ritvik Jain","Om Kulkarni","Zain Qureshi","Aryan Dutta"] }
+].map(t => ({...t, players:t.players.map((name,i)=>({name,role:i<4?"batter":i>7?"bowler":i===6?"keeper":"allrounder"}))}));
+const flights = new Map<string,Promise<any>>();
+let stopped = false;
+const pause = (ms:number) => new Promise(resolve => setTimeout(resolve,ms));
+
+export async function ensureDemoMatch() {
+ let match=await Match.findOne({matchId:"demo"});
+ if(!match) match=await Match.create({matchId:"demo",status:"live",format:"T20",cycle:1,seq:0,innings:1,teams});
+ return match;
+}
+
+export function resolveNextBatters(balls:BallRecord[],active:string[]) {
+ const last=balls.at(-1);
+ if(!last) return {striker:active[0],nonStriker:active[1]};
+ let striker=last.striker, nonStriker=last.nonStriker;
+ const extraType=last.extras?.type;
+ const running=extraType==="bye"||extraType==="leg-bye" ? last.extras.runs : last.runsBat;
+ if(running%2) [striker,nonStriker]=[nonStriker,striker];
+ if(last.wicket) {
+  const incoming=active.find(name=>name!==striker&&name!==nonStriker);
+  if(last.wicket.playerOut===striker) striker=incoming??striker;
+  else if(last.wicket.playerOut===nonStriker) nonStriker=incoming??nonStriker;
+ }
+ const legal=extraType!=="wide"&&extraType!=="no-ball";
+ const previousLegal=balls.filter(b=>b.extras?.type!=="wide"&&b.extras?.type!=="no-ball").length;
+ if(legal&&previousLegal>0&&previousLegal%6===0) [striker,nonStriker]=[nonStriker,striker];
+ return {striker,nonStriker};
+}
+function chooseDelivery() {
+ const r=Math.random();
+ if(r<.035)return {runsBat:0,extras:{type:"wide" as const,runs:1+Number(Math.random()<.12)},wicket:null};
+ if(r<.06)return {runsBat:Math.random()<.65?0:Math.random()<.7?1:4,extras:{type:"no-ball" as const,runs:1},wicket:null};
+ if(r<.085)return {runsBat:0,extras:{type:"bye" as const,runs:Math.random()<.5?1:2},wicket:null};
+ if(r<.105)return {runsBat:0,extras:{type:"leg-bye" as const,runs:1+Number(Math.random()<.25)},wicket:null};
+ if(r<.19)return {runsBat:0,extras:{type:null,runs:0},wicket:{type:"bowled",fielder:null}};
+ const outcomes:[number,number][]=[[0,31],[1,25],[2,12],[3,2],[4,18],[6,12]];let n=Math.random()*100;
+ for(const [runsBat,weight] of outcomes){n-=weight;if(n<0)return {runsBat,extras:{type:null,runs:0},wicket:null};}
+ return {runsBat:1,extras:{type:null,runs:0},wicket:null};
+}
+function inningsTransition(match:any,score:ReturnType<typeof scoreInnings>) {
+ if(score.legalBalls<120&&score.wickets<10)return null;
+ return match.innings===1 ? {innings:2,score:{runs:0,wickets:0,legalBalls:0}} : {cycle:match.cycle+1,innings:1,status:"live",score:{runs:0,wickets:0,legalBalls:0}};
+}
+export async function nextDemoBall(id="demo") {
+ const pending=flights.get(id);if(pending)return pending;
+ const operation=(async()=>{
+  let match=await Match.findOne({matchId:id});if(!match)return null;
+  let rows=await Ball.find({matchId:id,cycle:match.cycle,innings:match.innings}).sort({seq:1}).lean();
+  let balls=rows.map(b=>({...b,timestamp:b.timestamp.toISOString()})) as BallRecord[];
+  let score=scoreInnings(balls);const transition=inningsTransition(match,score);
+  if(transition){const changed=await Match.updateOne({matchId:id,cycle:match.cycle,seq:match.seq},{$set:transition});if(changed.modifiedCount!==1)throw new Error("Innings transition conflict");match=await Match.findOne({matchId:id});if(!match)return null;rows=[];balls=[];score=scoreInnings(balls);}
+  const batting=teams[(match.innings-1)%2].players.map(p=>p.name),bowling=teams[match.innings%2].players.map(p=>p.name);
+  const out=new Set(balls.filter(b=>b.wicket).map(b=>b.wicket!.playerOut));const active=batting.filter(n=>!out.has(n));
+  const {striker,nonStriker}=resolveNextBatters(balls,active);const delivery=chooseDelivery();
+  const wicket=delivery.wicket&&Math.random()<.65?{...delivery.wicket,playerOut:striker}:null;
+  const seq=match.seq+1;const legal=score.legalBalls;
+  const doc={matchId:id,cycle:match.cycle,seq,innings:match.innings,over:Math.floor(legal/6),ballInOver:legal%6+1,striker,nonStriker,bowler:bowling[6+Math.floor(legal/6)%5],runsBat:delivery.runsBat,extras:delivery.extras,wicket,commentary:wicket?`${striker} is out!`:delivery.runsBat?`${striker} scores ${delivery.runsBat}.`:"No run.",timestamp:new Date()};
+  const session=await Match.db.startSession();let result:any;
+  try {
+   await session.withTransaction(async()=>{
+    const claimed=await Match.findOneAndUpdate({matchId:id,cycle:match!.cycle,seq:match!.seq},{$inc:{seq:1}},{new:true,session});
+    if(!claimed)throw new Error("Simulator sequence conflict");
+    await Ball.create([doc],{session});
+    const updated=scoreInnings([...balls,{...doc,timestamp:doc.timestamp.toISOString()}] as BallRecord[]);
+    await Match.updateOne({matchId:id,cycle:match!.cycle,seq},{$set:{status:"live",score:{runs:updated.runs,wickets:updated.wickets,legalBalls:updated.legalBalls}}},{session});
+    result={...doc,timestamp:doc.timestamp.toISOString()};
+   });
+  } finally { await session.endSession(); }
+  publishBall(id,result);return result;
+ })();
+ flights.set(id,operation);
+ try{return await operation;}finally{flights.delete(id);}
+}
+export function startDemoLoop(){stopped=false;const run=async()=>{while(!stopped){const started=Date.now();try{await nextDemoBall();}catch(e){console.error("simulator error",e);}await pause(Math.max(0,2500-(Date.now()-started)));}};void run();return()=>{stopped=true;};}
