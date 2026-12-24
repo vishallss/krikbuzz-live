@@ -1,34 +1,49 @@
 # Krikbuzz Live
 
-Phase 1 foundation: a TypeScript monorepo with a Vite client shell, shared contracts, and an Express/Mongoose API. Later phases in the product brief (scoring, WebSockets, match centre, predictions, AI, Redis, PWA) remain to be implemented.
+Mobile-first live cricket match centre built with React, Express, TypeScript, MongoDB and native WebSockets.
 
-## Structure
+## Run locally
+
+1. Copy `.env.example` to `.env`; set a MongoDB replica-set URI and a random JWT secret of at least 32 characters. Optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` creates the admin user at startup.
+2. Start MongoDB as a replica set. The supplied compose file provides a local container on port 27018 (`docker compose up mongo mongo-init`).
+3. Run `npm run dev`. Vite is on 5173 and the API/WebSocket server is on 4000. The Vite `/api` proxy forwards to port 4000.
+4. Open `/`, create a fan account, then open the demo match. Admin credentials are set through the optional environment variables.
+
+Production build: `npm run build`; production start: `npm start`. WebSocket load check: `node server/scripts/ws-load.mjs 'ws://localhost:4000/ws?matchId=demo&since=0'`.
+
+## Layout and models
 
 ```text
-client/                 React + Vite + TypeScript app
-  src/                  Accessible shell and entry point
-server/                 Express + TypeScript API
-  src/models/           Mongoose User and Match models
-  src/routes/           Health and authentication routes
-  src/middleware/       JWT role authentication
-shared/src/             Shared API and domain types
+client/ React/Vite mobile-first UI, PWA shell and offline ball cache
+server/ Express API, JWT auth, simulator, Mongo models and native ws hub
+shared/ Ball contracts and pure score derivation
 ```
 
-## Data models
+Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequence, cycle, innings and snapshots), balls (unique match/sequence index), predictions (unique match/cycle/innings/over/user), chats and commentary.
 
-- **User**: normalized unique email, display name, bcrypt password hash (never serialized), role (`fan` or `admin`), created/updated timestamps.
-- **Match**: stable string id, status, format, cycle and sequence counters, innings/score snapshot, and fictional teams/player rosters. This foundation model supports the later simulator and scoring phases.
+## API contracts
 
-## Setup
+- `GET /api/health` → `{status:"ok"}`
+- `POST /api/auth/signup` `{email,password,name}` and `POST /api/auth/login` `{email,password}` → `{token,user}`
+- `GET /api/matches` → match summaries
+- `GET /api/matches/:id/balls?since=N` → `{balls}` ordered by increasing sequence
+- `POST /api/matches/:id/predictions` `{innings,over,bucket}`; bucket `0-5`, `6-10`, `11+`; one per user/over, locked at first ball
+- `GET /api/matches/:id/leaderboard` → `{leaderboard:[rank,name,points,accuracy]}`
+- `GET /api/matches/:id/chat` → last 50; `POST .../chat` `{text}` requires bearer token
+- `POST /api/matches/:id/ask` `{question}` → `{answer}`
+- `GET /api/matches/:id/summary` → innings summary
+- `POST /api/matches/:id/simulate` requires admin bearer token
+- `ws://host/ws?matchId=demo&since=N` streams `{type:"ball",...}`; commentary/chat use their own types.
 
-1. Copy `.env.example` to `.env` and set `MONGODB_URI` and `JWT_SECRET` (32+ characters). Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to seed the admin on startup. Admin is only seeded when both are set.
-2. Install and run: `npm install`, `npm run dev`.
-3. Client: `http://localhost:5173`; API: `http://localhost:4000`.
+## Design decisions and assumptions
 
-`GET /api/health` returns `{ "status": "ok" }` when the server is running. Auth routes are `POST /api/auth/signup` and `POST /api/auth/login`.
+- Demo is fictional T20, two innings per cycle, sequence never resets. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
+- Reconnecting fans provide their last sequence; hub subscribes first, replays stored later balls, buffers concurrent live deliveries, then flushes unique ascending sequences.
+- Ask uses fixed server-side query branches and formats answers from computed database stats; user text cannot request arbitrary database execution. No configured LLM provider is required for grounded answers; the deterministic path is always available.
+- Chat uses a local English/Hindi blocklist fallback and sliding-window count in Mongo. Redis sharing and model-backed moderation require an external Redis/LLM configuration and are not active in this local setup.
+- Scorecard ball cache is available offline after a successful fetch. Push notifications require browser subscription/VAPID delivery configuration; this build registers notification display but does not include a push sender.
+- 100,000 fans would first pressure per-process WebSocket memory and Mongo replay reads. Add Redis pub/sub, shared limits, indexed replay pagination and horizontally scaled WebSocket workers.
 
-## Assumptions
+## Verification
 
-- Phase 1 uses MongoDB as the required persistence layer. A missing MongoDB URI is reported at startup instead of silently using an in-memory store.
-- Signup creates only fan users; the admin account is created from environment variables and its password is hashed with bcrypt.
-- The client is a minimal accessible shell until the match centre phase.
+`npm run build` compiles all workspaces. `node --test server/test/*.test.mjs` runs pure scoring, strike, replay, prediction and grounding tests. Mongo integration tests need a reachable replica set. The 50-client load script accepts a WebSocket URL and requires a running server.
