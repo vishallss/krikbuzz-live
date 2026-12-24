@@ -24,6 +24,7 @@ app.use(pinoHttp({ logger }));
 app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 app.use("/api/auth", authRouter);
 app.use("/api/matches", matchesRouter);
+app.get("/api/push/config",(_req,res)=>res.json({enabled:Boolean(process.env.VAPID_PUBLIC_KEY),publicKey:process.env.VAPID_PUBLIC_KEY??null}));
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => { logger.error({ err }, "request failed"); res.status(500).json({ error: "internal_error", message: "An unexpected server error occurred" }); });
 async function start() {
  if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is required");

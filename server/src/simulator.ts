@@ -2,6 +2,7 @@ import { Ball } from "./models/Ball.js";
 import { Match } from "./models/Match.js";
 import { scoreInnings, type BallRecord } from "@krikbuzz/shared";
 import { publishBall } from "./realtime.js";
+import {onCommittedBall} from "./services/ballEvents.js";
 
 const teams = [
  { name:"Harbour Hawks", shortName:"HH", players:["Aarav Mehta","Rohan Iyer","Kabir Shah","Dev Malhotra","Neil Joseph","Arjun Rao","Vihaan Das","Ishaan Sen","Karan Gill","Sameer Khan","Yash Patel"] },
@@ -56,7 +57,7 @@ export async function nextDemoBall(id="demo") {
   let rows=await Ball.find({matchId:id,cycle:match.cycle,innings:match.innings}).sort({seq:1}).lean();
   let balls=rows.map(b=>({...b,timestamp:b.timestamp.toISOString()})) as BallRecord[];
   let score=scoreInnings(balls);const transition=inningsTransition(match,score);
-  if(transition){const changed=await Match.updateOne({matchId:id,cycle:match.cycle,seq:match.seq},{$set:transition});if(changed.modifiedCount!==1)throw new Error("Innings transition conflict");match=await Match.findOne({matchId:id});if(!match)return null;rows=[];balls=[];score=scoreInnings(balls);}
+  if(transition){const priorScores=[...(match.inningsScores??[]),{innings:match.innings,cycle:match.cycle,runs:score.runs,wickets:score.wickets,legalBalls:score.legalBalls}];const changed=await Match.updateOne({matchId:id,cycle:match.cycle,seq:match.seq},{$set:{...transition,inningsScores:priorScores}});if(changed.modifiedCount!==1)throw new Error("Innings transition conflict");match=await Match.findOne({matchId:id});if(!match)return null;rows=[];balls=[];score=scoreInnings(balls);}
   const batting=teams[(match.innings-1)%2].players.map(p=>p.name),bowling=teams[match.innings%2].players.map(p=>p.name);
   const out=new Set(balls.filter(b=>b.wicket).map(b=>b.wicket!.playerOut));const active=batting.filter(n=>!out.has(n));
   const {striker,nonStriker}=resolveNextBatters(balls,active);const delivery=chooseDelivery();
@@ -74,7 +75,7 @@ export async function nextDemoBall(id="demo") {
     result={...doc,timestamp:doc.timestamp.toISOString()};
    });
   } finally { await session.endSession(); }
-  publishBall(id,result);return result;
+  publishBall(id,result);void onCommittedBall(result);return result;
  })();
  flights.set(id,operation);
  try{return await operation;}finally{flights.delete(id);}

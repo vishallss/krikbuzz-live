@@ -1,0 +1,6 @@
+import {Ball} from "../models/Ball.js";import {Commentary} from "../models/Commentary.js";import {Match} from "../models/Match.js";import {generateCommentary,lockAndScorePreviousOver} from "../services/matchFeatures.js";import type {BallRecord} from "@krikbuzz/shared";
+export async function onCommittedBall(ball:BallRecord){void generateCommentary(ball);void lockAndScorePreviousOver(ball.matchId,ball)}
+export async function inningsSummary(matchId:string,cycle:number,innings:number){const match=await Match.findOne({matchId}).lean();const stored=match?.inningsScores?.find((x:any)=>x.cycle===cycle&&x.innings===innings);const rows=await Ball.find({matchId,cycle,innings}).sort({seq:1}).lean();if(!rows.length&&!stored)return null;const score=stored??(await import("@krikbuzz/shared")).scoreInnings(rows.map(b=>({...b,timestamp:b.timestamp.toISOString()})) as BallRecord[]);const highlights=stored? [`${stored.runs} runs were scored in the innings.`,`${stored.wickets} wickets fell in ${Math.floor((stored.legalBalls??0)/6)}.${(stored.legalBalls??0)%6} overs.`,`The innings reached ${stored.runs} runs.`]:[];return {runs:score.runs,wickets:score.wickets,overs:`${Math.floor((score.legalBalls??0)/6)}.${(score.legalBalls??0)%6}`,highlights}}
+
+
+
