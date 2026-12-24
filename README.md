@@ -30,7 +30,8 @@ Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequenc
 - `POST /api/matches/:id/predictions` `{innings,over,bucket}`; bucket `0-5`, `6-10`, `11+`; one per user/over, locked at first ball
 - `GET /api/matches/:id/leaderboard` → `{leaderboard:[rank,name,points,accuracy]}`
 - `GET /api/matches/:id/chat` → last 50; `POST .../chat` `{text}` requires bearer token
-- `POST /api/matches/:id/ask` `{question}` → `{answer}`
+- `POST /api/matches/:id/ask` `{question}` → `{answer}`. Optional `AI_PROVIDER=gemini|groq` plus matching API key only selects an allowlisted query function. The model never returns stats; the server formats all numbers from stored match records. Timeouts, one retry, and deterministic routing are used when provider calls fail.
+- `GET /api/push/config` returns VAPID availability and the public key. `POST /api/push/:matchId/subscribe` with a bearer token and browser `PushSubscription.toJSON()` opts in; `DELETE /api/push/:matchId/subscribe` with `{endpoint}` opts out. Wicket events are encrypted and sent with VAPID. Push needs valid VAPID environment values and a browser push service.
 - `GET /api/matches/:id/summary` → innings summary
 - `POST /api/matches/:id/simulate` requires admin bearer token
 - `ws://host/ws?matchId=demo&since=N` streams `{type:"ball",...}`; commentary/chat use their own types.
@@ -39,11 +40,11 @@ Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequenc
 
 - Demo is fictional T20, two innings per cycle, sequence never resets. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
 - Reconnecting fans provide their last sequence; hub subscribes first, replays stored later balls, buffers concurrent live deliveries, then flushes unique ascending sequences.
-- Ask uses fixed server-side query branches and formats answers from computed database stats; user text cannot request arbitrary database execution. No configured LLM provider is required for grounded answers; the deterministic path is always available.
+- Ask uses fixed server-side query branches and formats answers from computed database stats; user text cannot request arbitrary database execution. Optional Gemini/Groq only selects an allowlisted query label. Numeric output is composed by the server, never accepted from the model. Provider credentials are not required; deterministic routing is always available.
 - Chat uses a local English/Hindi blocklist fallback and sliding-window count in Mongo. Redis sharing and model-backed moderation require an external Redis/LLM configuration and are not active in this local setup.
-- Scorecard ball cache is available offline after a successful fetch. Push notifications require browser subscription/VAPID delivery configuration; this build registers notification display but does not include a push sender.
+- Scorecard ball cache is available offline after a successful fetch. Push is opt-in and sends wicket events through native Web Push encryption and VAPID; configure the VAPID keys and use HTTPS in production (localhost is accepted by browsers for development). Generate a key pair after build with `node server/scripts/generate-vapid.mjs`.
 - 100,000 fans would first pressure per-process WebSocket memory and Mongo replay reads. Add Redis pub/sub, shared limits, indexed replay pagination and horizontally scaled WebSocket workers.
 
 ## Verification
 
-`npm run build` compiles all workspaces. `node --test server/test/*.test.mjs` runs pure scoring, strike, replay, prediction and grounding tests. Mongo integration tests need a reachable replica set. The 50-client load script accepts a WebSocket URL and requires a running server.
+`npm run build` compiles all workspaces. `npm test` runs the unit, provider-mock and push-crypto tests. Set `MONGODB_URI` to run the Mongo/WebSocket replay integration test rather than skip it. Gemini/Groq are mocked in tests; live provider calls require their respective API key. Web Push encryption/VAPID request creation is mocked; live delivery requires VAPID keys and a reachable browser push service. The 50-client load script accepts a WebSocket URL and requires a running server.
