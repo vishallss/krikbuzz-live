@@ -80,4 +80,6 @@ export async function nextDemoBall(id="demo") {
  flights.set(id,operation);
  try{return await operation;}finally{flights.delete(id);}
 }
-export function startDemoLoop(){stopped=false;const run=async()=>{while(!stopped){const started=Date.now();try{await nextDemoBall();}catch(e){console.error("simulator error",e);}await pause(Math.max(0,2500-(Date.now()-started)));}};void run();return()=>{stopped=true;};}
+export const DEMO_BALL_INTERVAL_MS=2500;export const DEMO_PREDICTION_WINDOW_MS=15000;
+export function demoBallDelay(ball:Pick<BallRecord,"ballInOver"|"extras">|null){const legal=ball&&ball.extras?.type!=="wide"&&ball.extras?.type!=="no-ball";return legal&&ball.ballInOver===6?DEMO_PREDICTION_WINDOW_MS:DEMO_BALL_INTERVAL_MS}
+export function startDemoLoop(){stopped=false;const run=async()=>{while(!stopped){const started=Date.now();let delay=DEMO_BALL_INTERVAL_MS;try{delay=demoBallDelay(await nextDemoBall());}catch(e){console.error("simulator error",e);}await pause(Math.max(0,delay-(Date.now()-started)));}};void run();return()=>{stopped=true;};}
