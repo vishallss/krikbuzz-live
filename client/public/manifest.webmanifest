@@ -1,1 +1,10 @@
-{"name":"Krikbuzz Live","short_name":"Krikbuzz","start_url":"/","display":"standalone","background_color":"#09111b","theme_color":"#a9e34b","description":"Live cricket scores and match centre","icons":[]}
+{
+  "name": "Krikbuzz Live",
+  "short_name": "Krikbuzz",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09111b",
+  "theme_color": "#a9e34b",
+  "description": "Live cricket scores and match centre",
+  "icons": []
+}

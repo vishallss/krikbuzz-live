@@ -1,11 +1,1228 @@
-import {FormEvent,useEffect,useMemo,useRef,useState} from "react";
-import {Link,Route,Routes,useParams} from "react-router-dom";
-import type {BallRecord} from "@krikbuzz/shared";
-const API=(globalThis as typeof globalThis&{__KRiKBUZZ_API_URL__?:string}).__KRiKBUZZ_API_URL__||"";
-function ThemeToggle(){return <button className="theme" onClick={()=>{const light=!document.documentElement.classList.contains("light");document.documentElement.classList.toggle("light",light);localStorage.setItem("krikbuzz_theme",light?"light":"dark")}} aria-label="Toggle light and dark theme">◐ Theme</button>}
-type Connection="Live"|"Reconnecting"|"Offline";
-function Home(){const [matches,setMatches]=useState<any[]>([]);useEffect(()=>{let active=true;const refresh=()=>fetch(`${API}/api/matches`).then(r=>r.json()).then(rows=>{if(active)setMatches(rows)}).catch(()=>{});void refresh();const timer=window.setInterval(refresh,2500);return()=>{active=false;window.clearInterval(timer)}},[]);return <main className="home"><nav><Link className="brand" to="/">K<span>•</span> KrikBuzz</Link><div><ThemeToggle/><Link to="/login">Sign in</Link></div></nav><header className="hero"><p className="eyebrow">CRICKET, IN REAL TIME</p><h1>Every ball.<br/><em>Every moment.</em></h1><p className="intro">Follow the score, make your call, and join the conversation.</p></header><h2 className="section-title">Match centre</h2>{matches.length?matches.map(m=><Link key={m.id} className="match-tile" to={`/match/${m.id}`}><span className="live-dot"/> {m.status==="complete"?"COMPLETE":"LIVE"} · DEMO SIMULATION · {m.format}<strong>{m.teams?.[0]?.shortName} vs {m.teams?.[1]?.shortName}</strong><span>{m.score?.runs??0}/{m.score?.wickets??0} · {Math.floor((m.score?.legalBalls??0)/6)}.{(m.score?.legalBalls??0)%6} overs</span>{m.result?.summary&&<span className="tile-result">{m.result.summary}</span>}</Link>):<div className="empty">Match list is loading or the API is offline.</div>}<footer>KRiKBUZZ LIVE <span>Built for the love of the game.</span></footer></main>}
-function Login(){const[email,setEmail]=useState(""),[password,setPassword]=useState(""),[name,setName]=useState(""),[signup,setSignup]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);async function submit(e:FormEvent){e.preventDefault();setBusy(true);setError("");try{const r=await fetch(`${API}/api/auth/${signup?"signup":"login"}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(signup?{email,password,name}:{email,password})});const d=await r.json();if(!r.ok)throw Error(d.message||"Sign in failed");localStorage.setItem("krikbuzz_token",d.token);localStorage.setItem("krikbuzz_user",JSON.stringify(d.user));location.href="/"}catch(x){setError(x instanceof Error?x.message:"Could not sign in")}finally{setBusy(false)}}return <main className="auth"><header className="auth-nav"><Link to="/">← Home</Link><ThemeToggle/></header><h1>{signup?"Create account":"Welcome back"}</h1><form onSubmit={submit}>{signup&&<><label htmlFor="auth-name">Name</label><input id="auth-name" autoComplete="name" required value={name} onChange={e=>setName(e.target.value)}/></>}<label htmlFor="auth-email">Email</label><input id="auth-email" type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/><label htmlFor="auth-password">Password</label><input id="auth-password" type="password" autoComplete={signup?"new-password":"current-password"} required minLength={signup?8:1} value={password} onChange={e=>setPassword(e.target.value)}/>{error&&<p role="alert">{error}</p>}<button disabled={busy}>{busy?"Please wait…":signup?"Create account":"Sign in"}</button></form><button className="text-button" onClick={()=>setSignup(!signup)}>{signup?"Already registered? Sign in":"New here? Create an account"}</button></main>}
-function MatchCentre(){const{id="demo"}=useParams();const[balls,setBalls]=useState<BallRecord[]>([]),[liveBalls,setLiveBalls]=useState<BallRecord[]>([]),[status,setStatus]=useState<Connection>("Reconnecting"),[tab,setTab]=useState("Live"),[messages,setMessages]=useState<any[]>([]),[text,setText]=useState(""),[question,setQuestion]=useState(""),[answer,setAnswer]=useState(""),[bucket,setBucket]=useState("0-5"),[predictionState,setPredictionState]=useState<any>(null),[predictionNotice,setPredictionNotice]=useState(""),[error,setError]=useState(""),[pushState,setPushState]=useState(""),[summary,setSummary]=useState<any>(null),[matchInfo,setMatchInfo]=useState<any>(null),[loading,setLoading]=useState(true);const lastSeq=useRef(0);const pendingCommentary=useRef(new Map<number,string>());const knownBallSeq=useRef(new Set<number>());const token=localStorage.getItem("krikbuzz_token");useEffect(()=>{let closed=false,socket:WebSocket|undefined,timer:number|undefined,attempt=0;const connect=()=>{if(closed)return;setStatus(attempt?"Reconnecting":"Offline");const proto=location.protocol==="https:"?"wss":"ws";socket=new WebSocket(`${proto}://${location.host}/ws?matchId=${id}&since=${lastSeq.current}`);socket.onopen=()=>{attempt=0;setStatus("Live")};socket.onmessage=e=>{const msg=JSON.parse(e.data);if(msg.type==="ball"){if(msg.seq<=lastSeq.current)return;lastSeq.current=msg.seq;knownBallSeq.current.add(msg.seq);const commentary=pendingCommentary.current.get(msg.seq);pendingCommentary.current.delete(msg.seq);const ball=commentary?{...msg,commentary}:msg;setBalls(prev=>prev.some(item=>item.seq===ball.seq)?prev:[...prev,ball].sort((a,b)=>a.seq-b.seq));setLiveBalls(prev=>prev.some(item=>item.seq===ball.seq)?prev:[...prev,ball].sort((a,b)=>a.seq-b.seq))}else if(msg.type==="match_result")setMatchInfo((prev:any)=>({...prev,status:msg.status,result:msg.result,results:msg.results,inningsScores:msg.inningsScores}));else if(msg.type==="match_cycle")setMatchInfo((prev:any)=>({...prev,...msg.match}));else if(msg.type==="innings_summary")setMatchInfo((prev:any)=>({...prev,inningsScores:(prev?.inningsScores??[]).map((row:any)=>row.cycle===msg.cycle&&row.innings===msg.innings?{...row,summary:msg.summary.highlights}:row)}));else if(msg.type==="chat")setMessages(prev=>[...prev,msg]);else if(msg.type==="commentary"){if(!knownBallSeq.current.has(msg.seq))pendingCommentary.current.set(msg.seq,msg.text);setBalls(prev=>prev.map(ball=>ball.seq===msg.seq?{...ball,commentary:msg.text}:ball));setLiveBalls(prev=>prev.map(ball=>ball.seq===msg.seq?{...ball,commentary:msg.text}:ball));setMessages(prev=>[...prev,msg])}};socket.onclose=()=>{if(!closed){setStatus("Reconnecting");attempt++;timer=window.setTimeout(connect,Math.min(30000,500*2**Math.min(attempt,6))*(.75+Math.random()*.5))}};socket.onerror=()=>socket?.close()};fetch(`${API}/api/matches/${id}/balls?since=0`).then(r=>r.json()).then(d=>{const next=d.balls??[];for(const ball of next)knownBallSeq.current.add(ball.seq);lastSeq.current=Math.max(lastSeq.current,next[next.length-1]?.seq??0);setBalls(prev=>{const merged=new Map<number,BallRecord>();for(const ball of [...next,...prev]){const commentary=pendingCommentary.current.get(ball.seq);if(commentary)pendingCommentary.current.delete(ball.seq);merged.set(ball.seq,commentary?{...ball,commentary}:ball)}return [...merged.values()].sort((a,b)=>a.seq-b.seq)})}).catch(()=>setError("Could not load scorecard. Check your connection and retry.")).finally(()=>{setLoading(false);connect()});fetch(`${API}/api/matches`).then(r=>r.json()).then(rows=>setMatchInfo(rows.find((m:any)=>m.id===id))).catch(()=>{});fetch(`${API}/api/matches/${id}/chat`).then(r=>r.json()).then(d=>setMessages(d.messages??[])).catch(()=>{});return()=>{closed=true;clearTimeout(timer);socket?.close()};},[id]);const latest=balls[balls.length-1];const cycle=Math.max(latest?.cycle??1,matchInfo?.cycle??1);const innings=latest?.cycle===cycle?latest.innings:matchInfo?.innings??1;useEffect(()=>{let active=true;fetch(`${API}/api/matches`).then(r=>r.json()).then(rows=>{if(active)setMatchInfo(rows.find((m:any)=>m.id===id))}).catch(()=>{});return()=>{active=false}},[id,cycle,innings]);const savedSummary=matchInfo?.inningsScores?.find((row:any)=>row.cycle===cycle&&row.innings===innings&&row.summary?.length);const current=balls.filter(b=>b.cycle===cycle&&b.innings===innings);const latestBall=current[current.length-1];const currentLiveBalls=liveBalls.filter(b=>b.cycle===cycle&&b.innings===innings);const liveOverNumber=currentLiveBalls[currentLiveBalls.length-1]?.over;const overBalls=liveOverNumber===undefined?[]:currentLiveBalls.filter(b=>b.over===liveOverNumber);const overSlots=Array.from(overBalls.reduce((groups,b)=>{const slot=groups.get(b.ballInOver)??[];slot.push(b);groups.set(b.ballInOver,slot);return groups},new Map<number,BallRecord[]>()).entries()).sort(([a],[b])=>a-b);const score=useMemo(()=>{const runs=current.reduce((n,b)=>n+b.runsBat+b.extras.runs,0),wickets=current.filter(b=>b.wicket).length,legal=current.filter(b=>b.extras.type!=="wide"&&b.extras.type!=="no-ball").length;return{runs,wickets,legal,overs:`${Math.floor(legal/6)}.${legal%6}`,rr:legal?(runs*6/legal).toFixed(2):"0.00"}},[current]);const firstInnings=useMemo(()=>{const saved=matchInfo?.inningsScores?.find((row:any)=>row.cycle===cycle&&row.innings===1);if(saved)return saved;const rows=balls.filter(b=>b.cycle===cycle&&b.innings===1);if(!rows.length)return null;const runs=rows.reduce((n,b)=>n+b.runsBat+b.extras.runs,0);return{runs,wickets:rows.filter(b=>b.wicket).length,legalBalls:rows.filter(b=>b.extras.type!=="wide"&&b.extras.type!=="no-ball").length}},[matchInfo,balls,cycle]);const chase=innings===2&&firstInnings?{target:firstInnings.runs+1,needed:Math.max(0,firstInnings.runs+1-score.runs),ballsLeft:Math.max(0,120-score.legal)}:null;const requiredRate=chase?(chase.ballsLeft?((chase.needed*6)/chase.ballsLeft).toFixed(2):chase.needed?"—":"0.00"):null;const batterTotals=useMemo(()=>current.reduce((out:any,b)=>{const row=out[b.striker]??={runs:0,balls:0,fours:0,sixes:0};row.runs+=b.runsBat;if(b.extras.type!=="wide")row.balls++;if(b.runsBat===4)row.fours++;if(b.runsBat===6)row.sixes++;out[b.striker]=row;return out},{}),[current]);const bowlerTotals=useMemo(()=>current.reduce((out:any,b)=>{const row=out[b.bowler]??={runs:0,legal:0,wickets:0};row.runs+=b.runsBat+b.extras.runs;if(b.extras.type!=="wide"&&b.extras.type!=="no-ball")row.legal++;if(b.wicket&&!(["run out","retired hurt","obstructing the field"].includes(b.wicket.type.toLowerCase())))row.wickets++;out[b.bowler]=row;return out},{}),[current]);const currentOver=Math.floor(score.legal/6);const currentOverStarted=current.some(b=>b.over===currentOver);const predictionOver=currentOver+(currentOverStarted?1:0);const predictionLocked=matchInfo?.status==="complete"||current.some(b=>b.over===predictionOver);async function savePrediction(){setPredictionNotice("");if(!token){setPredictionNotice("Sign in to save your prediction.");return}if(predictionLocked){setPredictionNotice("This over has started, so predictions are closed.");return}const d=await post("predictions",{innings,over:predictionOver,bucket});if(d?.prediction){setPredictionState(d.prediction);setPredictionNotice(`Pick locked: ${bucket} runs in over ${predictionOver+1}.`)}}async function enablePush(){if(!token){setPushState("Sign in to enable match alerts.");return}if(!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window)){setPushState("Push notifications are not supported here.");return}try{const permission=await Notification.requestPermission();if(permission!=="granted"){setPushState("Notification permission was not granted.");return}const config=await fetch(`${API}/api/push/config`).then(r=>r.json());if(!config.enabled||!config.publicKey){setPushState("Push delivery is not configured on the server.");return}const key=Uint8Array.from(atob(config.publicKey.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});const result=await fetch(`${API}/api/push/${id}/subscribe`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify(sub.toJSON())});if(!result.ok)throw Error("Could not save push subscription");setPushState("Wicket alerts enabled.")}catch(e){setPushState(e instanceof Error?e.message:"Could not enable notifications.")}}async function post(path:string,body:any){setError("");try{const r=await fetch(`${API}/api/matches/${id}/${path}`,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.message);return d}catch(e){setError(e instanceof Error?e.message:"Request failed")}}async function chat(e:FormEvent){e.preventDefault();const d=await post("chat",{text});if(d?.chat){setMessages(m=>[...m,d.chat]);setText("")}}async function ask(e:FormEvent){e.preventDefault();const d=await post("ask",{question});if(d)setAnswer(d.answer)}const speak=()=>{const Speech=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;if(!Speech){setError("Voice input is not supported by this browser.");return}const recog=new Speech();recog.onresult=(e:any)=>setQuestion(e.results[0][0].transcript);recog.start()};return <main className="centre"><nav><Link className="brand" to="/">K<span>•</span> KrikBuzz</Link><span className={`connection ${status.toLowerCase()}`} role="status">● {status}</span><ThemeToggle/></nav><section className="scoreboard" aria-live="polite"><small><span className="live-dot"/> DEMO SIMULATION · {matchInfo?.format??"T20"} · CYCLE {cycle} · INNINGS {innings}</small><h2 className="match-title">{matchInfo?.teams?.[0]?.shortName??"HH"} <span>vs</span> {matchInfo?.teams?.[1]?.shortName??"VV"}</h2>{matchInfo?.status==="complete"&&matchInfo.result&&<div className="match-result" role="status"><strong>{matchInfo.result.summary}</strong><div>{matchInfo.inningsScores?.filter((row:any)=>row.cycle===cycle).sort((a:any,b:any)=>a.innings-b.innings).map((row:any)=><span key={`${row.cycle}-${row.innings}`}>{matchInfo.teams?.[row.innings-1]?.shortName??`Innings ${row.innings}`} {row.runs}/{row.wickets} · {Math.floor(row.legalBalls/6)}.{row.legalBalls%6} overs</span>)}</div></div>}{matchInfo?.status==="live"&&matchInfo.result&&matchInfo.result.cycle<cycle&&<p className="last-cycle-result" role="status">Last cycle: {matchInfo.result.summary}</p>}<div className="score-line"><h1>{score.runs}/{score.wickets}</h1><p>{score.overs}<small> overs</small></p></div><p className="score-meta">Current run rate <strong>{score.rr}</strong><span>Ball {lastSeq.current}</span></p>{chase&&<div className="match-situation"><strong>{chase.needed===0?`${matchInfo?.teams?.[1]?.shortName??"Chasing side"} need 0 runs`:`${matchInfo?.teams?.[1]?.shortName??"Chasing side"} need ${chase.needed} runs`} in {chase.ballsLeft} balls to win</strong><div><span>Target {chase.target}</span><span>CRR {score.rr}</span><span>RRR {requiredRate}</span></div></div>}<div className="latest-ball" aria-live="polite"><small>{liveBalls.some(b=>b.cycle===cycle&&b.innings===innings)?"LIVE BALL":"LAST DELIVERY"}</small>{latestBall?<><strong>{latestBall.over}.{latestBall.ballInOver}</strong><span>{latestBall.commentary}</span><b>{latestBall.wicket?"W":latestBall.runsBat+latestBall.extras.runs||"·"}</b></>:<span>Waiting for the first delivery…</span>}</div>{latestBall&&<div className="match-player-stats"><div><small>{matchInfo?.teams?.[innings-1]?.shortName??"Batting"} batting</small><strong>{latestBall.striker} {batterTotals[latestBall.striker]?.runs??0}* ({batterTotals[latestBall.striker]?.balls??0})</strong><span>{latestBall.nonStriker} {batterTotals[latestBall.nonStriker]?.runs??0} ({batterTotals[latestBall.nonStriker]?.balls??0})</span></div><div><small>{matchInfo?.teams?.[innings%2]?.shortName??"Bowling"} bowling</small><strong>{latestBall.bowler}</strong><span>{Math.floor((bowlerTotals[latestBall.bowler]?.legal??0)/6)}.{(bowlerTotals[latestBall.bowler]?.legal??0)%6} · {bowlerTotals[latestBall.bowler]?.runs??0} runs · {bowlerTotals[latestBall.bowler]?.wickets??0} wkts</span></div></div>}<div className="over-tracker"><small>THIS OVER</small><div className="chips" aria-label="Over ball positions, including wides and no-balls">{overSlots.map(([slot,events])=>{const legal=events.find(b=>b.extras.type!=="wide"&&b.extras.type!=="no-ball");const extras=events.filter(b=>b.extras.type==="wide"||b.extras.type==="no-ball");const result=legal?(legal.wicket?"W":legal.runsBat+legal.extras.runs):extras.map(b=>b.extras.type==="wide"?"Wd":"Nb").join("/");const extraLabel=extras.map(b=>`${b.extras.type==="wide"?"Wd":"Nb"}+${b.runsBat+b.extras.runs}`).join(" · ");return <span className="over-slot" key={slot}><b className={legal?.wicket?"wicket":legal?.runsBat===6?"six":legal?.runsBat===4?"four":""} title={events.map(b=>b.commentary).join("; ")}>{result}</b>{extraLabel&&<small>{extraLabel}</small>}</span>})}</div>{!overBalls.length&&<span>Waiting for next ball</span>}</div><button className="push-button" onClick={enablePush}>Enable wicket alerts</button>{pushState&&<small role="status">{pushState}</small>}</section><div className="tabs" role="tablist" aria-label="Match centre sections">{["Live","Scorecard","Stats","Predict","Chat","Ask"].map(t=><button role="tab" aria-selected={tab===t} className={tab===t?"selected":""} key={t} onClick={()=>setTab(t)}>{t}</button>)}</div>{error&&<p className="notice" role="alert">{error}</p>}{tab==="Live"&&<section className="card"><div className="section-head"><div><h2>Ball by ball</h2><p className="subtle">Each ball appears in the over as it happens · newest first</p></div><span className={`connection ${status.toLowerCase()}`}>● {status}</span></div>{loading&&<div className="skeleton" aria-label="Loading deliveries"/>}{!loading&&!balls.length&&<p className="empty">Waiting for the first delivery…</p>}{current.slice().reverse().map(b=><p className="delivery" key={`${b.cycle}-${b.innings}-${b.seq}`}><b>{b.over}.{b.ballInOver}</b> {b.commentary}<span>{b.runsBat+b.extras.runs||"·"}</span></p>)}</section>}{tab==="Scorecard"&&<section className="card"><h2>Batting scorecard</h2><p className="subtle">Cycle {cycle} · Innings {innings} · {score.overs} overs</p>{Object.entries(batterTotals).map(([name,x]:any)=><p className="stat-row" key={name}>{name}<span>{x.runs} ({x.balls}) · 4s {x.fours} · 6s {x.sixes} · SR {x.balls?(x.runs*100/x.balls).toFixed(1):"0.0"}</span></p>)}</section>}{tab==="Stats"&&<section className="card"><h2>Match stats</h2><p className="subtle">Cycle {cycle} · Innings comparison</p><button className="summary-button" onClick={async()=>{try{const response=await fetch(`${API}/api/matches/${id}/summary?cycle=${cycle}&innings=${innings}`);if(!response.ok)throw Error("Could not create innings highlights");const data=await response.json();setSummary(data.summary)}catch(e){setError(e instanceof Error?e.message:"Could not load summary")}}}>Innings highlights</button>{(summary?.highlights||savedSummary?.summary)&&<div className="innings-highlights" aria-live="polite"><strong>{summary?.runs??savedSummary?.runs}/{summary?.wickets??savedSummary?.wickets} · {summary?.overs??`${Math.floor(savedSummary?.legalBalls/6)}.${savedSummary?.legalBalls%6}`} overs</strong>{(summary?.highlights??savedSummary?.summary).map((line:string,index:number)=><p key={index}>{line}</p>)}</div>}{(matchInfo?.inningsScores??[]).filter((row:any)=>row.cycle===cycle).sort((a:any,b:any)=>a.innings-b.innings).map((row:any)=><p className="stat-row" key={`${row.cycle}-${row.innings}`}>{matchInfo?.teams?.[row.innings-1]?.shortName??`Innings ${row.innings}`}<span>{row.runs}/{row.wickets} · {Math.floor(row.legalBalls/6)}.{row.legalBalls%6} overs</span></p>)}{!matchInfo?.inningsScores?.some((row:any)=>row.cycle===cycle&&row.innings===innings)&&<p className="stat-row">{matchInfo?.teams?.[innings-1]?.shortName??"Current innings"}<span>{score.runs}/{score.wickets} · {score.overs} overs</span></p>}{chase&&<div className="match-situation"><strong>Target {chase.target} · {chase.needed} needed from {chase.ballsLeft}</strong><div><span>CRR {score.rr}</span><span>RRR {requiredRate}</span></div></div>}<h3>Batting</h3>{Object.entries(batterTotals).map(([name,x]:any)=><p className="stat-row" key={`bat-${name}`}>{name}<span>{x.runs} ({x.balls}) · 4s {x.fours} · 6s {x.sixes}</span></p>)}<h3>Bowling</h3>{Object.entries(bowlerTotals).map(([name,x]:any)=><p className="stat-row" key={`bowl-${name}`}>{name}<span>{Math.floor(x.legal/6)}.{x.legal%6} overs · {x.runs} runs · {x.wickets} wickets</span></p>)}</section>}{tab==="Predict"&&<section className="card prediction-card"><div className="section-head"><div><h2>Predict an upcoming over</h2><p className="subtle">Choose the run total for Over {predictionOver+1}. While an over is playing, you can predict the one after it.</p></div><span className={predictionLocked?"prediction-lock locked":"prediction-lock"}>{predictionLocked?"LOCKED":"OPEN"}</span></div><div className="prediction-context"><strong>Over {predictionOver+1}</strong><span>Cycle {cycle} · Innings {innings}</span></div>{predictionLocked?<p className="prediction-help">{matchInfo?.status==="complete"?"Match complete. Predictions reopen when the next cycle starts.":"The first ball has been bowled. Your next prediction opens when the following over begins."}</p>:<p className="prediction-help">Your pick stays open until the first ball of Over {predictionOver+1}.</p>}<div className="prediction-options" role="group" aria-label="Predicted runs in the over">{[{value:"0-5",title:"0–5",detail:"A quiet over"},{value:"6-10",title:"6–10",detail:"A steady over"},{value:"11+",title:"11+",detail:"A big over"}].map(option=><button type="button" key={option.value} aria-pressed={bucket===option.value} className={bucket===option.value?"prediction-choice selected":"prediction-choice"} onClick={()=>{setBucket(option.value);setPredictionNotice("")}} disabled={predictionLocked}><strong>{option.title}</strong><small>{option.detail}</small></button>)}</div>{token?<button className="prediction-submit" disabled={predictionLocked||!!(predictionState?.cycle===cycle&&predictionState?.innings===innings&&predictionState?.over===predictionOver)} onClick={savePrediction}>{predictionState?.innings===innings&&predictionState?.over===predictionOver?"Prediction locked":"Lock my prediction"}</button>:<Link className="prediction-signin" to="/login">Sign in to make a prediction</Link>}{predictionNotice&&<p className="prediction-feedback" role="status">{predictionNotice}</p>}{predictionState?.cycle===cycle&&predictionState?.innings===innings&&<p className="prediction-feedback" role="status">Your pick for Over {predictionState.over+1}: {predictionState.bucket} runs</p>}<div className="leaderboard"><Leaderboard id={id}/></div></section>}{tab==="Chat"&&<section className="card"><h2>Fan chat</h2><div className="chat-list">{messages.filter(m=>m.type==="chat"||m.text).slice(-50).map((m,i)=><p key={m.id??i}><b>{m.name??"Commentary"}</b> {m.text}</p>)}</div><form onSubmit={chat}><input maxLength={300} value={text} onChange={e=>setText(e.target.value)} placeholder="Join the conversation"/><button>Send</button></form>{!token&&<small>Sign in to send a message.</small>}</section>}{tab==="Ask"&&<section className="card"><h2>Ask the match</h2><div className="suggestions">{["What is the score?","Who is top scorer?","What is the run rate?","How is the partnership?"] .map(q=><button key={q} onClick={()=>setQuestion(q)}>{q}</button>)}</div><form onSubmit={ask}><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask about recorded match stats"/><button type="button" onClick={speak} aria-label="Speak question">🎙</button><button>Ask</button></form>{answer&&<p className="answer">{answer}</p>}</section>}<Link className="back" to="/">← All matches</Link></main>}
-function Leaderboard({id}:{id:string}){const[rows,setRows]=useState<any[]>([]);useEffect(()=>{let active=true;const refresh=()=>fetch(`${API}/api/matches/${id}/leaderboard`).then(r=>r.json()).then(d=>{if(active)setRows(d.leaderboard??[])}).catch(()=>{});void refresh();const timer=window.setInterval(refresh,5000);return()=>{active=false;window.clearInterval(timer)}},[id]);return <div><h3>Leaderboard</h3>{rows.length?rows.map(r=><p className="stat-row" key={r.userId}>#{r.rank} {r.name}<span>{r.points} pts · {r.accuracy}%</span></p>):<p className="subtle">No points yet. Scores appear after an over is completed.</p>}</div>}
-export default function App(){return <Routes><Route path="/" element={<Home/>}/><Route path="/login" element={<Login/>}/><Route path="/match/:id" element={<MatchCentre/>}/><Route path="*" element={<main><h1>Page not found</h1><Link to="/">Return home</Link></main>}/></Routes>}
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import type { BallRecord } from "@krikbuzz/shared";
+const API =
+  (
+    globalThis as typeof globalThis & {
+      __KRiKBUZZ_API_URL__?: string;
+    }
+  ).__KRiKBUZZ_API_URL__ || "";
+function ThemeToggle() {
+  return (
+    <button
+      className="theme"
+      onClick={() => {
+        const light = !document.documentElement.classList.contains("light");
+        document.documentElement.classList.toggle("light", light);
+        localStorage.setItem("krikbuzz_theme", light ? "light" : "dark");
+      }}
+      aria-label="Toggle light and dark theme"
+    >
+      ◐ Theme
+    </button>
+  );
+}
+type Connection = "Live" | "Reconnecting" | "Offline";
+function ProfileMenu() {
+  const user = JSON.parse(localStorage.getItem("krikbuzz_user") || "null");
+  return user ? (
+    <div className="profile-menu">
+      <Link
+        className="profile-link"
+        to="/profile"
+        aria-label={`Profile for ${user.name}`}
+      >
+        <span className="profile-avatar">
+          {String(user.name || "F")
+            .slice(0, 1)
+            .toUpperCase()}
+        </span>
+        <span>{user.name}</span>
+      </Link>
+      <button
+        className="text-button"
+        onClick={() => {
+          localStorage.removeItem("krikbuzz_token");
+          localStorage.removeItem("krikbuzz_user");
+          location.reload();
+        }}
+      >
+        Sign out
+      </button>
+    </div>
+  ) : (
+    <Link to="/login">Sign in</Link>
+  );
+}
+function Home() {
+  const [matches, setMatches] = useState<any[]>([]);
+  useEffect(() => {
+    let active = true;
+    const refresh = () =>
+      fetch(`${API}/api/matches`)
+        .then((r) => r.json())
+        .then((rows) => {
+          if (active) setMatches(rows);
+        })
+        .catch(() => {});
+    void refresh();
+    const timer = window.setInterval(refresh, 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  return (
+    <main className="home">
+      <nav>
+        <Link className="brand" to="/">
+          K<span>•</span> KrikBuzz
+        </Link>
+        <div>
+          <ThemeToggle />
+          <ProfileMenu />
+        </div>
+      </nav>
+      <header className="hero">
+        <p className="eyebrow">CRICKET, IN REAL TIME</p>
+        <h1>
+          Every ball.
+          <br />
+          <em>Every moment.</em>
+        </h1>
+        <p className="intro">
+          Follow the score, make your call, and join the conversation.
+        </p>
+      </header>
+      <h2 className="section-title">Match centre</h2>
+      {matches.length ? (
+        matches.map((m) => (
+          <Link
+            key={m.id}
+            className="match-tile"
+            to={
+              localStorage.getItem("krikbuzz_token")
+                ? `/match/${m.id}`
+                : "/login"
+            }
+            state={{ from: `/match/${m.id}` }}
+          >
+            <span className="live-dot" />{" "}
+            {m.status === "complete" ? "COMPLETE" : "LIVE"} · DEMO SIMULATION ·{" "}
+            {m.format}
+            <strong>
+              {m.teams?.[0]?.shortName} vs {m.teams?.[1]?.shortName}
+            </strong>
+            <span>
+              {m.score?.runs ?? 0}/{m.score?.wickets ?? 0} ·{" "}
+              {Math.floor((m.score?.legalBalls ?? 0) / 6)}.
+              {(m.score?.legalBalls ?? 0) % 6} overs
+            </span>
+            {m.result?.summary && (
+              <span className="tile-result">{m.result.summary}</span>
+            )}
+          </Link>
+        ))
+      ) : (
+        <div className="empty">
+          Match list is loading or the API is offline.
+        </div>
+      )}
+      <footer>
+        KRiKBUZZ LIVE <span>Built for the love of the game.</span>
+      </footer>
+    </main>
+  );
+}
+function Login() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [email, setEmail] = useState(""),
+    [password, setPassword] = useState(""),
+    [name, setName] = useState(""),
+    [signup, setSignup] = useState(false),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const r = await fetch(`${API}/api/auth/${signup ? "signup" : "login"}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          signup ? { email, password, name } : { email, password },
+        ),
+      });
+      const d = await r.json();
+      if (!r.ok) throw Error(d.message || "Sign in failed");
+      localStorage.setItem("krikbuzz_token", d.token);
+      localStorage.setItem("krikbuzz_user", JSON.stringify(d.user));
+      navigate((location.state as any)?.from || "/", { replace: true });
+    } catch (x) {
+      setError(x instanceof Error ? x.message : "Could not sign in");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="auth">
+      <header className="auth-nav">
+        <Link to="/">← Home</Link>
+        <ThemeToggle />
+      </header>
+      <h1>{signup ? "Create account" : "Welcome back"}</h1>
+      <form onSubmit={submit}>
+        {signup && (
+          <>
+            <label htmlFor="auth-name">Name</label>
+            <input
+              id="auth-name"
+              autoComplete="name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </>
+        )}
+        <label htmlFor="auth-email">Email</label>
+        <input
+          id="auth-email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <label htmlFor="auth-password">Password</label>
+        <input
+          id="auth-password"
+          type="password"
+          autoComplete={signup ? "new-password" : "current-password"}
+          required
+          minLength={signup ? 8 : 1}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        {error && <p role="alert">{error}</p>}
+        <button disabled={busy}>
+          {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
+        </button>
+      </form>
+      <button className="text-button" onClick={() => setSignup(!signup)}>
+        {signup ? "Already registered? Sign in" : "New here? Create an account"}
+      </button>
+    </main>
+  );
+}
+function MatchCentre() {
+  const { id = "demo" } = useParams();
+  const [balls, setBalls] = useState<BallRecord[]>([]),
+    [liveBalls, setLiveBalls] = useState<BallRecord[]>([]),
+    [status, setStatus] = useState<Connection>("Reconnecting"),
+    [tab, setTab] = useState("Live"),
+    [messages, setMessages] = useState<any[]>([]),
+    [text, setText] = useState(""),
+    [question, setQuestion] = useState(""),
+    [answer, setAnswer] = useState(""),
+    [bucket, setBucket] = useState("0-5"),
+    [predictionState, setPredictionState] = useState<any>(null),
+    [predictionNotice, setPredictionNotice] = useState(""),
+    [error, setError] = useState(""),
+    [pushState, setPushState] = useState(""),
+    [summary, setSummary] = useState<any>(null),
+    [matchInfo, setMatchInfo] = useState<any>(null),
+    [loading, setLoading] = useState(true);
+  const lastSeq = useRef(0);
+  const pendingCommentary = useRef(new Map<number, string>());
+  const knownBallSeq = useRef(new Set<number>());
+  const token = localStorage.getItem("krikbuzz_token");
+  useEffect(() => {
+    let closed = false,
+      socket: WebSocket | undefined,
+      timer: number | undefined,
+      attempt = 0;
+    const connect = () => {
+      if (closed) return;
+      setStatus(attempt ? "Reconnecting" : "Offline");
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      socket = new WebSocket(
+        `${proto}://${location.host}/ws?matchId=${id}&since=${lastSeq.current}`,
+      );
+      socket.onopen = () => {
+        attempt = 0;
+        setStatus("Live");
+      };
+      socket.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "ball") {
+          if (msg.seq <= lastSeq.current) return;
+          lastSeq.current = msg.seq;
+          knownBallSeq.current.add(msg.seq);
+          const commentary = pendingCommentary.current.get(msg.seq);
+          pendingCommentary.current.delete(msg.seq);
+          const ball = commentary ? { ...msg, commentary } : msg;
+          setBalls((prev) =>
+            prev.some((item) => item.seq === ball.seq)
+              ? prev
+              : [...prev, ball].sort((a, b) => a.seq - b.seq),
+          );
+          setLiveBalls((prev) =>
+            prev.some((item) => item.seq === ball.seq)
+              ? prev
+              : [...prev, ball].sort((a, b) => a.seq - b.seq),
+          );
+        } else if (msg.type === "match_result")
+          setMatchInfo((prev: any) => ({
+            ...prev,
+            status: msg.status,
+            result: msg.result,
+            results: msg.results,
+            inningsScores: msg.inningsScores,
+          }));
+        else if (msg.type === "match_cycle")
+          setMatchInfo((prev: any) => ({ ...prev, ...msg.match }));
+        else if (msg.type === "innings_summary")
+          setMatchInfo((prev: any) => ({
+            ...prev,
+            inningsScores: (prev?.inningsScores ?? []).map((row: any) =>
+              row.cycle === msg.cycle && row.innings === msg.innings
+                ? { ...row, summary: msg.summary.highlights }
+                : row,
+            ),
+          }));
+        else if (msg.type === "chat") setMessages((prev) => [...prev, msg]);
+        else if (msg.type === "commentary") {
+          if (!knownBallSeq.current.has(msg.seq))
+            pendingCommentary.current.set(msg.seq, msg.text);
+          setBalls((prev) =>
+            prev.map((ball) =>
+              ball.seq === msg.seq ? { ...ball, commentary: msg.text } : ball,
+            ),
+          );
+          setLiveBalls((prev) =>
+            prev.map((ball) =>
+              ball.seq === msg.seq ? { ...ball, commentary: msg.text } : ball,
+            ),
+          );
+          setMessages((prev) => [...prev, msg]);
+        }
+      };
+      socket.onclose = () => {
+        if (!closed) {
+          setStatus("Reconnecting");
+          attempt++;
+          timer = window.setTimeout(
+            connect,
+            Math.min(30000, 500 * 2 ** Math.min(attempt, 6)) *
+              (0.75 + Math.random() * 0.5),
+          );
+        }
+      };
+      socket.onerror = () => socket?.close();
+    };
+    fetch(`${API}/api/matches/${id}/balls?since=0`)
+      .then((r) => r.json())
+      .then((d) => {
+        const next = d.balls ?? [];
+        for (const ball of next) knownBallSeq.current.add(ball.seq);
+        lastSeq.current = Math.max(
+          lastSeq.current,
+          next[next.length - 1]?.seq ?? 0,
+        );
+        setBalls((prev) => {
+          const merged = new Map<number, BallRecord>();
+          for (const ball of [...next, ...prev]) {
+            const commentary = pendingCommentary.current.get(ball.seq);
+            if (commentary) pendingCommentary.current.delete(ball.seq);
+            merged.set(ball.seq, commentary ? { ...ball, commentary } : ball);
+          }
+          return [...merged.values()].sort((a, b) => a.seq - b.seq);
+        });
+      })
+      .catch(() =>
+        setError("Could not load scorecard. Check your connection and retry."),
+      )
+      .finally(() => {
+        setLoading(false);
+        connect();
+      });
+    fetch(`${API}/api/matches`)
+      .then((r) => r.json())
+      .then((rows) => setMatchInfo(rows.find((m: any) => m.id === id)))
+      .catch(() => {});
+    fetch(`${API}/api/matches/${id}/chat`)
+      .then((r) => r.json())
+      .then((d) => setMessages(d.messages ?? []))
+      .catch(() => {});
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      socket?.close();
+    };
+  }, [id]);
+  const latest = balls[balls.length - 1];
+  const cycle = Math.max(latest?.cycle ?? 1, matchInfo?.cycle ?? 1);
+  const innings =
+    latest?.cycle === cycle ? latest.innings : (matchInfo?.innings ?? 1);
+  useEffect(() => {
+    let active = true;
+    fetch(`${API}/api/matches`)
+      .then((r) => r.json())
+      .then((rows) => {
+        if (active) setMatchInfo(rows.find((m: any) => m.id === id));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id, cycle, innings]);
+  const savedSummary = matchInfo?.inningsScores?.find(
+    (row: any) =>
+      row.cycle === cycle && row.innings === innings && row.summary?.length,
+  );
+  const current = balls.filter(
+    (b) => b.cycle === cycle && b.innings === innings,
+  );
+  const latestBall = current[current.length - 1];
+  const currentLiveBalls = liveBalls.filter(
+    (b) => b.cycle === cycle && b.innings === innings,
+  );
+  const liveOverNumber = currentLiveBalls[currentLiveBalls.length - 1]?.over;
+  const overBalls =
+    liveOverNumber === undefined
+      ? []
+      : currentLiveBalls.filter((b) => b.over === liveOverNumber);
+  const overSlots = Array.from(
+    overBalls
+      .reduce((groups, b) => {
+        const slot = groups.get(b.ballInOver) ?? [];
+        slot.push(b);
+        groups.set(b.ballInOver, slot);
+        return groups;
+      }, new Map<number, BallRecord[]>())
+      .entries(),
+  ).sort(([a], [b]) => a - b);
+  const score = useMemo(() => {
+    const runs = current.reduce((n, b) => n + b.runsBat + b.extras.runs, 0),
+      wickets = current.filter((b) => b.wicket).length,
+      legal = current.filter(
+        (b) => b.extras.type !== "wide" && b.extras.type !== "no-ball",
+      ).length;
+    return {
+      runs,
+      wickets,
+      legal,
+      overs: `${Math.floor(legal / 6)}.${legal % 6}`,
+      rr: legal ? ((runs * 6) / legal).toFixed(2) : "0.00",
+    };
+  }, [current]);
+  const firstInnings = useMemo(() => {
+    const saved = matchInfo?.inningsScores?.find(
+      (row: any) => row.cycle === cycle && row.innings === 1,
+    );
+    if (saved) return saved;
+    const rows = balls.filter((b) => b.cycle === cycle && b.innings === 1);
+    if (!rows.length) return null;
+    const runs = rows.reduce((n, b) => n + b.runsBat + b.extras.runs, 0);
+    return {
+      runs,
+      wickets: rows.filter((b) => b.wicket).length,
+      legalBalls: rows.filter(
+        (b) => b.extras.type !== "wide" && b.extras.type !== "no-ball",
+      ).length,
+    };
+  }, [matchInfo, balls, cycle]);
+  const chase =
+    innings === 2 && firstInnings
+      ? {
+          target: firstInnings.runs + 1,
+          needed: Math.max(0, firstInnings.runs + 1 - score.runs),
+          ballsLeft: Math.max(0, 120 - score.legal),
+        }
+      : null;
+  const requiredRate = chase
+    ? chase.ballsLeft
+      ? ((chase.needed * 6) / chase.ballsLeft).toFixed(2)
+      : chase.needed
+        ? "—"
+        : "0.00"
+    : null;
+  const batterTotals = useMemo(
+    () =>
+      current.reduce((out: any, b) => {
+        const row = (out[b.striker] ??= {
+          runs: 0,
+          balls: 0,
+          fours: 0,
+          sixes: 0,
+        });
+        row.runs += b.runsBat;
+        if (b.extras.type !== "wide") row.balls++;
+        if (b.runsBat === 4) row.fours++;
+        if (b.runsBat === 6) row.sixes++;
+        out[b.striker] = row;
+        return out;
+      }, {}),
+    [current],
+  );
+  const bowlerTotals = useMemo(
+    () =>
+      current.reduce((out: any, b) => {
+        const row = (out[b.bowler] ??= { runs: 0, legal: 0, wickets: 0 });
+        row.runs += b.runsBat + b.extras.runs;
+        if (b.extras.type !== "wide" && b.extras.type !== "no-ball")
+          row.legal++;
+        if (
+          b.wicket &&
+          !["run out", "retired hurt", "obstructing the field"].includes(
+            b.wicket.type.toLowerCase(),
+          )
+        )
+          row.wickets++;
+        out[b.bowler] = row;
+        return out;
+      }, {}),
+    [current],
+  );
+  const currentOver = Math.floor(score.legal / 6);
+  const currentOverStarted = current.some((b) => b.over === currentOver);
+  const predictionOver = currentOver + (currentOverStarted ? 1 : 0);
+  const predictionLocked =
+    matchInfo?.status === "complete" ||
+    current.some((b) => b.over === predictionOver);
+  async function savePrediction() {
+    setPredictionNotice("");
+    if (!token) {
+      setPredictionNotice("Sign in to save your prediction.");
+      return;
+    }
+    if (predictionLocked) {
+      setPredictionNotice("This over has started, so predictions are closed.");
+      return;
+    }
+    const d = await post("predictions", {
+      innings,
+      over: predictionOver,
+      bucket,
+    });
+    if (d?.prediction) {
+      setPredictionState(d.prediction);
+      setPredictionNotice(
+        `Pick locked: ${bucket} runs in over ${predictionOver + 1}.`,
+      );
+    }
+  }
+  async function enablePush() {
+    if (!token) {
+      setPushState("Sign in to enable match alerts.");
+      return;
+    }
+    if (
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window) ||
+      !("Notification" in window)
+    ) {
+      setPushState("Push notifications are not supported here.");
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushState("Notification permission was not granted.");
+        return;
+      }
+      const config = await fetch(`${API}/api/push/config`).then((r) =>
+        r.json(),
+      );
+      if (!config.enabled || !config.publicKey) {
+        setPushState("Push delivery is not configured on the server.");
+        return;
+      }
+      const key = Uint8Array.from(
+        atob(config.publicKey.replace(/-/g, "+").replace(/_/g, "/")),
+        (c) => c.charCodeAt(0),
+      );
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: key,
+      });
+      const result = await fetch(`${API}/api/push/${id}/subscribe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(sub.toJSON()),
+      });
+      if (!result.ok) throw Error("Could not save push subscription");
+      setPushState("Wicket alerts enabled.");
+    } catch (e) {
+      setPushState(
+        e instanceof Error ? e.message : "Could not enable notifications.",
+      );
+    }
+  }
+  async function post(path: string, body: any) {
+    setError("");
+    try {
+      const r = await fetch(`${API}/api/matches/${id}/${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      const d = await r.json();
+      if (!r.ok) throw Error(d.message);
+      return d;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Request failed");
+    }
+  }
+  async function chat(e: FormEvent) {
+    e.preventDefault();
+    const d = await post("chat", { text });
+    if (d?.chat) {
+      setMessages((m) => [...m, d.chat]);
+      setText("");
+    }
+  }
+  async function ask(e: FormEvent) {
+    e.preventDefault();
+    const d = await post("ask", { question });
+    if (d) setAnswer(d.answer);
+  }
+  const speak = () => {
+    const Speech =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+    if (!Speech) {
+      setError("Voice input is not supported by this browser.");
+      return;
+    }
+    const recog = new Speech();
+    recog.onresult = (e: any) => setQuestion(e.results[0][0].transcript);
+    recog.start();
+  };
+  return (
+    <main className="centre">
+      <nav>
+        <Link className="brand" to="/">
+          K<span>•</span> KrikBuzz
+        </Link>
+        <span className={`connection ${status.toLowerCase()}`} role="status">
+          ● {status}
+        </span>
+        <ThemeToggle />
+      </nav>
+      <section className="scoreboard" aria-live="polite">
+        <small>
+          <span className="live-dot" /> DEMO SIMULATION ·{" "}
+          {matchInfo?.format ?? "T20"} · CYCLE {cycle} · INNINGS {innings}
+        </small>
+        <h2 className="match-title">
+          {matchInfo?.teams?.[0]?.shortName ?? "HH"} <span>vs</span>{" "}
+          {matchInfo?.teams?.[1]?.shortName ?? "VV"}
+        </h2>
+        {matchInfo?.status === "complete" && matchInfo.result && (
+          <div className="match-result" role="status">
+            <strong>{matchInfo.result.summary}</strong>
+            <div>
+              {matchInfo.inningsScores
+                ?.filter((row: any) => row.cycle === cycle)
+                .sort((a: any, b: any) => a.innings - b.innings)
+                .map((row: any) => (
+                  <span key={`${row.cycle}-${row.innings}`}>
+                    {matchInfo.teams?.[row.innings - 1]?.shortName ??
+                      `Innings ${row.innings}`}{" "}
+                    {row.runs}/{row.wickets} · {Math.floor(row.legalBalls / 6)}.
+                    {row.legalBalls % 6} overs
+                  </span>
+                ))}
+            </div>
+          </div>
+        )}
+        {matchInfo?.status === "live" &&
+          matchInfo.result &&
+          matchInfo.result.cycle < cycle && (
+            <p className="last-cycle-result" role="status">
+              Last cycle: {matchInfo.result.summary}
+            </p>
+          )}
+        <div className="score-line">
+          <h1>
+            {score.runs}/{score.wickets}
+          </h1>
+          <p>
+            {score.overs}
+            <small> overs</small>
+          </p>
+        </div>
+        <p className="score-meta">
+          Current run rate <strong>{score.rr}</strong>
+          <span>Ball {lastSeq.current}</span>
+        </p>
+        {chase && (
+          <div className="match-situation">
+            <strong>
+              {chase.needed === 0
+                ? `${matchInfo?.teams?.[1]?.shortName ?? "Chasing side"} need 0 runs`
+                : `${matchInfo?.teams?.[1]?.shortName ?? "Chasing side"} need ${chase.needed} runs`}{" "}
+              in {chase.ballsLeft} balls to win
+            </strong>
+            <div>
+              <span>Target {chase.target}</span>
+              <span>CRR {score.rr}</span>
+              <span>RRR {requiredRate}</span>
+            </div>
+          </div>
+        )}
+        <div className="latest-ball" aria-live="polite">
+          <small>
+            {liveBalls.some((b) => b.cycle === cycle && b.innings === innings)
+              ? "LIVE BALL"
+              : "LAST DELIVERY"}
+          </small>
+          {latestBall ? (
+            <>
+              <strong>
+                {latestBall.over}.{latestBall.ballInOver}
+              </strong>
+              <span>{latestBall.commentary}</span>
+              <b>
+                {latestBall.wicket
+                  ? "W"
+                  : latestBall.runsBat + latestBall.extras.runs || "·"}
+              </b>
+            </>
+          ) : (
+            <span>Waiting for the first delivery…</span>
+          )}
+        </div>
+        {latestBall && (
+          <div className="match-player-stats">
+            <div>
+              <small>
+                {matchInfo?.teams?.[innings - 1]?.shortName ?? "Batting"}{" "}
+                batting
+              </small>
+              <strong>
+                {latestBall.striker}{" "}
+                {batterTotals[latestBall.striker]?.runs ?? 0}* (
+                {batterTotals[latestBall.striker]?.balls ?? 0})
+              </strong>
+              <span>
+                {latestBall.nonStriker}{" "}
+                {batterTotals[latestBall.nonStriker]?.runs ?? 0} (
+                {batterTotals[latestBall.nonStriker]?.balls ?? 0})
+              </span>
+            </div>
+            <div>
+              <small>
+                {matchInfo?.teams?.[innings % 2]?.shortName ?? "Bowling"}{" "}
+                bowling
+              </small>
+              <strong>{latestBall.bowler}</strong>
+              <span>
+                {Math.floor((bowlerTotals[latestBall.bowler]?.legal ?? 0) / 6)}.
+                {(bowlerTotals[latestBall.bowler]?.legal ?? 0) % 6} ·{" "}
+                {bowlerTotals[latestBall.bowler]?.runs ?? 0} runs ·{" "}
+                {bowlerTotals[latestBall.bowler]?.wickets ?? 0} wkts
+              </span>
+            </div>
+          </div>
+        )}
+        <div className="over-tracker">
+          <small>THIS OVER</small>
+          <div
+            className="chips"
+            aria-label="Over ball positions, including wides and no-balls"
+          >
+            {overSlots.map(([slot, events]) => {
+              const legal = events.find(
+                (b) => b.extras.type !== "wide" && b.extras.type !== "no-ball",
+              );
+              const extras = events.filter(
+                (b) => b.extras.type === "wide" || b.extras.type === "no-ball",
+              );
+              const result = legal
+                ? legal.wicket
+                  ? "W"
+                  : legal.runsBat + legal.extras.runs
+                : extras
+                    .map((b) => (b.extras.type === "wide" ? "Wd" : "Nb"))
+                    .join("/");
+              const extraLabel = extras
+                .map(
+                  (b) =>
+                    `${b.extras.type === "wide" ? "Wd" : "Nb"}+${b.runsBat + b.extras.runs}`,
+                )
+                .join(" · ");
+              return (
+                <span className="over-slot" key={slot}>
+                  <b
+                    className={
+                      legal?.wicket
+                        ? "wicket"
+                        : legal?.runsBat === 6
+                          ? "six"
+                          : legal?.runsBat === 4
+                            ? "four"
+                            : ""
+                    }
+                    title={events.map((b) => b.commentary).join("; ")}
+                  >
+                    {result}
+                  </b>
+                  {extraLabel && <small>{extraLabel}</small>}
+                </span>
+              );
+            })}
+          </div>
+          {!overBalls.length && <span>Waiting for next ball</span>}
+        </div>
+        <button className="push-button" onClick={enablePush}>
+          Enable wicket alerts
+        </button>
+        {pushState && <small role="status">{pushState}</small>}
+      </section>
+      <div className="tabs" role="tablist" aria-label="Match centre sections">
+        {["Live", "Scorecard", "Stats", "Predict", "Chat", "Ask"].map((t) => (
+          <button
+            role="tab"
+            aria-selected={tab === t}
+            className={tab === t ? "selected" : ""}
+            key={t}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {error && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      {tab === "Live" && (
+        <section className="card">
+          <div className="section-head">
+            <div>
+              <h2>Ball by ball</h2>
+              <p className="subtle">
+                Each ball appears in the over as it happens · newest first
+              </p>
+            </div>
+            <span className={`connection ${status.toLowerCase()}`}>
+              ● {status}
+            </span>
+          </div>
+          {loading && (
+            <div className="skeleton" aria-label="Loading deliveries" />
+          )}
+          {!loading && !balls.length && (
+            <p className="empty">Waiting for the first delivery…</p>
+          )}
+          {current
+            .slice()
+            .reverse()
+            .map((b) => (
+              <p className="delivery" key={`${b.cycle}-${b.innings}-${b.seq}`}>
+                <b>
+                  {b.over}.{b.ballInOver}
+                </b>{" "}
+                {b.commentary}
+                <span>{b.runsBat + b.extras.runs || "·"}</span>
+              </p>
+            ))}
+        </section>
+      )}
+      {tab === "Scorecard" && (
+        <section className="card">
+          <h2>Batting scorecard</h2>
+          <p className="subtle">
+            Cycle {cycle} · Innings {innings} · {score.overs} overs
+          </p>
+          {Object.entries(batterTotals).map(([name, x]: any) => (
+            <p className="stat-row" key={name}>
+              {name}
+              <span>
+                {x.runs} ({x.balls}) · 4s {x.fours} · 6s {x.sixes} · SR{" "}
+                {x.balls ? ((x.runs * 100) / x.balls).toFixed(1) : "0.0"}
+              </span>
+            </p>
+          ))}
+        </section>
+      )}
+      {tab === "Stats" && (
+        <section className="card">
+          <h2>Match stats</h2>
+          <p className="subtle">Cycle {cycle} · Innings comparison</p>
+          <button
+            className="summary-button"
+            onClick={async () => {
+              try {
+                const response = await fetch(
+                  `${API}/api/matches/${id}/summary?cycle=${cycle}&innings=${innings}`,
+                );
+                if (!response.ok)
+                  throw Error("Could not create innings highlights");
+                const data = await response.json();
+                setSummary(data.summary);
+              } catch (e) {
+                setError(
+                  e instanceof Error ? e.message : "Could not load summary",
+                );
+              }
+            }}
+          >
+            Innings highlights
+          </button>
+          {(summary?.highlights || savedSummary?.summary) && (
+            <div className="innings-highlights" aria-live="polite">
+              <strong>
+                {summary?.runs ?? savedSummary?.runs}/
+                {summary?.wickets ?? savedSummary?.wickets} ·{" "}
+                {summary?.overs ??
+                  `${Math.floor(savedSummary?.legalBalls / 6)}.${savedSummary?.legalBalls % 6}`}{" "}
+                overs
+              </strong>
+              {(summary?.highlights ?? savedSummary?.summary).map(
+                (line: string, index: number) => (
+                  <p key={index}>{line}</p>
+                ),
+              )}
+            </div>
+          )}
+          {(matchInfo?.inningsScores ?? [])
+            .filter((row: any) => row.cycle === cycle)
+            .sort((a: any, b: any) => a.innings - b.innings)
+            .map((row: any) => (
+              <p className="stat-row" key={`${row.cycle}-${row.innings}`}>
+                {matchInfo?.teams?.[row.innings - 1]?.shortName ??
+                  `Innings ${row.innings}`}
+                <span>
+                  {row.runs}/{row.wickets} · {Math.floor(row.legalBalls / 6)}.
+                  {row.legalBalls % 6} overs
+                </span>
+              </p>
+            ))}
+          {!matchInfo?.inningsScores?.some(
+            (row: any) => row.cycle === cycle && row.innings === innings,
+          ) && (
+            <p className="stat-row">
+              {matchInfo?.teams?.[innings - 1]?.shortName ?? "Current innings"}
+              <span>
+                {score.runs}/{score.wickets} · {score.overs} overs
+              </span>
+            </p>
+          )}
+          {chase && (
+            <div className="match-situation">
+              <strong>
+                Target {chase.target} · {chase.needed} needed from{" "}
+                {chase.ballsLeft}
+              </strong>
+              <div>
+                <span>CRR {score.rr}</span>
+                <span>RRR {requiredRate}</span>
+              </div>
+            </div>
+          )}
+          <h3>Batting</h3>
+          {Object.entries(batterTotals).map(([name, x]: any) => (
+            <p className="stat-row" key={`bat-${name}`}>
+              {name}
+              <span>
+                {x.runs} ({x.balls}) · 4s {x.fours} · 6s {x.sixes}
+              </span>
+            </p>
+          ))}
+          <h3>Bowling</h3>
+          {Object.entries(bowlerTotals).map(([name, x]: any) => (
+            <p className="stat-row" key={`bowl-${name}`}>
+              {name}
+              <span>
+                {Math.floor(x.legal / 6)}.{x.legal % 6} overs · {x.runs} runs ·{" "}
+                {x.wickets} wickets
+              </span>
+            </p>
+          ))}
+        </section>
+      )}
+      {tab === "Predict" && (
+        <section className="card prediction-card">
+          <div className="section-head">
+            <div>
+              <h2>Predict an upcoming over</h2>
+              <p className="subtle">
+                Choose the run total for Over {predictionOver + 1}. While an
+                over is playing, you can predict the one after it.
+              </p>
+            </div>
+            <span
+              className={
+                predictionLocked ? "prediction-lock locked" : "prediction-lock"
+              }
+            >
+              {predictionLocked ? "LOCKED" : "OPEN"}
+            </span>
+          </div>
+          <div className="prediction-context">
+            <strong>Over {predictionOver + 1}</strong>
+            <span>
+              Cycle {cycle} · Innings {innings}
+            </span>
+          </div>
+          {predictionLocked ? (
+            <p className="prediction-help">
+              {matchInfo?.status === "complete"
+                ? "Match complete. Predictions reopen when the next cycle starts."
+                : "The first ball has been bowled. Your next prediction opens when the following over begins."}
+            </p>
+          ) : (
+            <p className="prediction-help">
+              Your pick stays open until the first ball of Over{" "}
+              {predictionOver + 1}.
+            </p>
+          )}
+          <div
+            className="prediction-options"
+            role="group"
+            aria-label="Predicted runs in the over"
+          >
+            {[
+              { value: "0-5", title: "0–5", detail: "A quiet over" },
+              { value: "6-10", title: "6–10", detail: "A steady over" },
+              { value: "11+", title: "11+", detail: "A big over" },
+            ].map((option) => (
+              <button
+                type="button"
+                key={option.value}
+                aria-pressed={bucket === option.value}
+                className={
+                  bucket === option.value
+                    ? "prediction-choice selected"
+                    : "prediction-choice"
+                }
+                onClick={() => {
+                  setBucket(option.value);
+                  setPredictionNotice("");
+                }}
+                disabled={predictionLocked}
+              >
+                <strong>{option.title}</strong>
+                <small>{option.detail}</small>
+              </button>
+            ))}
+          </div>
+          {token ? (
+            <button
+              className="prediction-submit"
+              disabled={
+                predictionLocked ||
+                !!(
+                  predictionState?.cycle === cycle &&
+                  predictionState?.innings === innings &&
+                  predictionState?.over === predictionOver
+                )
+              }
+              onClick={savePrediction}
+            >
+              {predictionState?.innings === innings &&
+              predictionState?.over === predictionOver
+                ? "Prediction locked"
+                : "Lock my prediction"}
+            </button>
+          ) : (
+            <Link className="prediction-signin" to="/login">
+              Sign in to make a prediction
+            </Link>
+          )}
+          {predictionNotice && (
+            <p className="prediction-feedback" role="status">
+              {predictionNotice}
+            </p>
+          )}
+          {predictionState?.cycle === cycle &&
+            predictionState?.innings === innings && (
+              <p className="prediction-feedback" role="status">
+                Your pick for Over {predictionState.over + 1}:{" "}
+                {predictionState.bucket} runs
+              </p>
+            )}
+          <div className="leaderboard">
+            <Leaderboard id={id} />
+          </div>
+        </section>
+      )}
+      {tab === "Chat" && (
+        <section className="card">
+          <h2>Fan chat</h2>
+          <div className="chat-list">
+            {messages
+              .filter((m) => m.type === "chat" || m.text)
+              .slice(-50)
+              .map((m, i) => (
+                <p key={m.id ?? i}>
+                  <b>{m.name ?? "Commentary"}</b> {m.text}
+                </p>
+              ))}
+          </div>
+          <form onSubmit={chat}>
+            <input
+              maxLength={300}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Join the conversation"
+            />
+            <button>Send</button>
+          </form>
+          {!token && <small>Sign in to send a message.</small>}
+        </section>
+      )}
+      {tab === "Ask" && (
+        <section className="card">
+          <h2>Ask the match</h2>
+          <div className="suggestions">
+            {[
+              "What is the score?",
+              "Who is top scorer?",
+              "What is the run rate?",
+              "How is the partnership?",
+            ].map((q) => (
+              <button key={q} onClick={() => setQuestion(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+          <form onSubmit={ask}>
+            <input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask about recorded match stats"
+            />
+            <button type="button" onClick={speak} aria-label="Speak question">
+              🎙
+            </button>
+            <button>Ask</button>
+          </form>
+          {answer && <p className="answer">{answer}</p>}
+        </section>
+      )}
+      <Link className="back" to="/">
+        ← All matches
+      </Link>
+    </main>
+  );
+}
+function Leaderboard({ id }: { id: string }) {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => {
+    let active = true;
+    const refresh = () =>
+      fetch(`${API}/api/matches/${id}/leaderboard`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (active) setRows(d.leaderboard ?? []);
+        })
+        .catch(() => {});
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [id]);
+  return (
+    <div>
+      <h3>Leaderboard</h3>
+      {rows.length ? (
+        rows.map((r) => (
+          <p className="stat-row" key={r.userId}>
+            #{r.rank} {r.name}
+            <span>
+              {r.points} pts · {r.accuracy}%
+            </span>
+          </p>
+        ))
+      ) : (
+        <p className="subtle">
+          No points yet. Scores appear after an over is completed.
+        </p>
+      )}
+    </div>
+  );
+}
+function ProfilePage() {
+  const user = JSON.parse(localStorage.getItem("krikbuzz_user") || "null");
+  if (!user) return <Navigate to="/login" replace />;
+  return (
+    <main className="auth">
+      <header className="auth-nav">
+        <Link to="/">← Home</Link>
+        <ThemeToggle />
+      </header>
+      <div className="profile-card">
+        <span className="profile-avatar large">
+          {String(user.name || "F")
+            .slice(0, 1)
+            .toUpperCase()}
+        </span>
+        <h1>{user.name}</h1>
+        <p className="profile-email">{user.email}</p>
+        <span className="profile-role">{user.role}</span>
+        <div className="profile-actions">
+          <button
+            onClick={() => {
+              localStorage.removeItem("krikbuzz_token");
+              localStorage.removeItem("krikbuzz_user");
+              location.href = "/";
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}
+function ProtectedMatch() {
+  const location = useLocation();
+  return localStorage.getItem("krikbuzz_token") ? (
+    <MatchCentre />
+  ) : (
+    <Navigate to="/login" state={{ from: location.pathname }} replace />
+  );
+}
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Home />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/match/:id" element={<ProtectedMatch />} />
+      <Route
+        path="*"
+        element={
+          <main>
+            <h1>Page not found</h1>
+            <Link to="/">Return home</Link>
+          </main>
+        }
+      />
+    </Routes>
+  );
+}
