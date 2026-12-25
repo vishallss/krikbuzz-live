@@ -1,21 +1,59 @@
 services:
   mongo:
     image: mongo:8
-    command: ["mongod","--replSet","rs0","--bind_ip_all"]
-    ports: ["27018:27017"]
-    volumes: ["mongo-data:/data/db"]
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27018:27017"
+    volumes:
+      - "mongo-data:/data/db"
+
   mongo-init:
     image: mongo:8
-    depends_on: [mongo]
+    depends_on:
+      - mongo
     restart: "no"
-    entrypoint: ["/bin/sh","-c","until mongosh --host mongo:27017 --quiet --eval 'db.adminCommand({ping:1})'; do sleep 2; done; mongosh --host mongo:27017 --quiet --eval 'try { rs.status() } catch(e) { rs.initiate({_id:\"rs0\",members:[{_id:0,host:\"mongo:27017\"}]}) }'"]
+    entrypoint:
+      - "/bin/sh"
+      - "-c"
+      - >-
+        until mongosh --host mongo:27017 --quiet --eval 'db.adminCommand({ping:1})'; do sleep 2; done;
+        mongosh --host mongo:27017 --quiet --eval 'try { rs.status() } catch(e) { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}) }'
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - "redis-data:/data"
+
   app:
     build: .
-    depends_on: [mongo-init]
-    ports: ["4000:4000"]
+    depends_on:
+      - mongo-init
+      - redis
+    ports:
+      - "4000:4000"
     environment:
       MONGODB_URI: mongodb://mongo:27017/krikbuzz-live?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       CLIENT_ORIGIN: http://localhost:4000
+
+  app-secondary:
+    build: .
+    depends_on:
+      - mongo-init
+      - redis
+    ports:
+      - "4001:4000"
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/krikbuzz-live?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      CLIENT_ORIGIN: http://localhost:4000,http://localhost:4001
+      SIMULATOR_ENABLED: "false"
+
 volumes:
   mongo-data:
+  redis-data:

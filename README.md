@@ -5,7 +5,7 @@ Mobile-first live cricket match centre built with React, Express, TypeScript, Mo
 ## Run locally
 
 1. Copy `.env.example` to `.env`; set a MongoDB replica-set URI and a random JWT secret of at least 32 characters. Optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` creates the admin user at startup.
-2. Start MongoDB as a replica set. The supplied compose file provides a local container on port 27018 (`docker compose up mongo mongo-init`).
+2. Start MongoDB as a replica set. The supplied compose file provides a local container on port 27018 (`docker compose up mongo mongo-init redis`).
 3. Run `npm run dev`. Vite is on 5173 and the API/WebSocket server is on 4000. The Vite `/api` proxy forwards to port 4000.
 4. Open `/`, create a fan account, then open the demo match. Admin credentials are set through the optional environment variables.
 
@@ -38,10 +38,10 @@ Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequenc
 
 ## Design decisions and assumptions
 
-- Demo is fictional T20 with two innings. Each cycle completes when the chase passes the first innings total or the second innings reaches 20 overs or 10 wickets, stores both innings and the winner or tie, then starts a new live cycle after a 15-second result pause. Each completed innings stores and broadcasts three grounded highlights; sequence never resets. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
+- Demo is fictional T20 with two innings. Each cycle completes when the chase passes the first innings total or the second innings reaches 20 overs or 10 wickets, stores both innings and the winner or tie, then starts a new live cycle after a 15-second result pause. Each completed innings stores and broadcasts three grounded highlights; sequence never resets. Set `REDIS_URL` on every API instance to fan out WebSocket balls, chat, commentary, and result events across instances. The Compose setup includes two API instances on ports 4000 and 4001; only the first runs the simulator. Mongo transaction combines allocation and ball persistence, which requires replica-set MongoDB.
 - Reconnecting fans provide their last sequence; hub subscribes first, replays stored later balls, buffers concurrent live deliveries, then flushes unique ascending sequences.
 - Ask uses fixed server-side query branches and formats answers from computed database stats; user text cannot request arbitrary database execution. Optional Gemini/Groq only selects an allowlisted query label. Numeric output is composed by the server, never accepted from the model. Provider credentials are not required; deterministic routing is always available.
-- Chat uses AI moderation when a provider key is configured, with a local English/Hindi blocklist fallback and a five-message-per-ten-second limit in Mongo. The WebSocket hub is single-instance; Redis pub/sub is not configured.
+- Chat uses AI moderation when a provider key is configured, with a local English/Hindi blocklist fallback and a five-message-per-ten-second limit in Mongo. The WebSocket hub uses Redis pub/sub when `REDIS_URL` is configured; without it, the hub runs in single-instance mode.
 - Scorecard ball cache is available offline after a successful fetch. Push is opt-in and sends wicket events through native Web Push encryption and VAPID; configure the VAPID keys and use HTTPS in production (localhost is accepted by browsers for development). Generate a key pair after build with `node server/scripts/generate-vapid.mjs`.
 - 100,000 fans would first pressure per-process WebSocket memory and Mongo replay reads. Add Redis pub/sub, shared limits, indexed replay pagination and horizontally scaled WebSocket workers.
 
