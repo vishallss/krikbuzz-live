@@ -44,7 +44,29 @@ self.addEventListener("push", (e) => {
     body: "Match update",
   };
   e.waitUntil(
-    self.registration.showNotification(d.title, { body: d.body })
+    self.registration.showNotification(d.title, {
+      body: d.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-72.png",
+      tag: d.tag || "krikbuzz-match-update",
+      renotify: true,
+      data: { url: d.url || (d.matchId ? `/match/${d.matchId}` : "/") },
+      actions: [{ action: "open-match", title: "Open match" }],
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const existing = clients.find((client) => client.url.startsWith(self.location.origin));
+      if (existing) {
+        return existing.navigate(targetUrl).then(() => existing.focus());
+      }
+      return self.clients.openWindow(targetUrl);
+    })
   );
 });
 

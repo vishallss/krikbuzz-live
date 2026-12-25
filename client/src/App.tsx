@@ -239,6 +239,7 @@ function MatchCentre() {
     [predictionNotice, setPredictionNotice] = useState(""),
     [error, setError] = useState(""),
     [pushState, setPushState] = useState(""),
+    [pushEnabled, setPushEnabled] = useState(false),
     [summary, setSummary] = useState<any>(null),
     [matchInfo, setMatchInfo] = useState<any>(null),
     [loading, setLoading] = useState(true);
@@ -246,6 +247,20 @@ function MatchCentre() {
   const pendingCommentary = useRef(new Map<number, string>());
   const knownBallSeq = useRef(new Set<number>());
   const token = localStorage.getItem("krikbuzz_token");
+  useEffect(() => {
+    let active = true;
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.ready
+        .then((registration) => registration.pushManager.getSubscription())
+        .then((subscription) => {
+          if (active) setPushEnabled(Boolean(subscription));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(() => {
     let closed = false,
       socket: WebSocket | undefined,
@@ -553,10 +568,12 @@ function MatchCentre() {
         (c) => c.charCodeAt(0),
       );
       const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: key,
-      });
+      const sub =
+        (await reg.pushManager.getSubscription()) ??
+        (await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key,
+        }));
       const result = await fetch(`${API}/api/push/${id}/subscribe`, {
         method: "POST",
         headers: {
@@ -566,10 +583,39 @@ function MatchCentre() {
         body: JSON.stringify(sub.toJSON()),
       });
       if (!result.ok) throw Error("Could not save push subscription");
+      setPushEnabled(true);
       setPushState("Wicket alerts enabled.");
     } catch (e) {
       setPushState(
         e instanceof Error ? e.message : "Could not enable notifications.",
+      );
+    }
+  }
+  async function disablePush() {
+    if (!token) {
+      setPushState("Sign in to manage match alerts.");
+      return;
+    }
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        const response = await fetch(`${API}/api/push/${id}/subscribe`, {
+          method: "DELETE",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ endpoint: subscription.endpoint }),
+        });
+        if (!response.ok) throw Error("Could not disable wicket alerts");
+        await subscription.unsubscribe();
+      }
+      setPushEnabled(false);
+      setPushState("Wicket alerts disabled.");
+    } catch (e) {
+      setPushState(
+        e instanceof Error ? e.message : "Could not disable wicket alerts.",
       );
     }
   }
@@ -793,8 +839,12 @@ function MatchCentre() {
           </div>
           {!overBalls.length && <span>Waiting for next ball</span>}
         </div>
-        <button className="push-button" onClick={enablePush}>
-          Enable wicket alerts
+        <button
+          className="push-button"
+          onClick={pushEnabled ? disablePush : enablePush}
+          aria-pressed={pushEnabled}
+        >
+          {pushEnabled ? "Disable wicket alerts" : "Enable wicket alerts"}
         </button>
         {pushState && <small role="status">{pushState}</small>}
       </section>

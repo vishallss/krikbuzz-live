@@ -8,7 +8,13 @@ import { generateProviderText } from "./askProvider.js";
 import { publishMessage } from "../realtime.js";
 export async function onCommittedBall(ball: BallRecord) {
   void generateCommentary(ball); void lockAndScorePreviousOver(ball.matchId, ball); void scoreCompletedOver(ball); if (ball.wicket)
-    void notifyMatch(ball.matchId, { title: "Wicket · Krikbuzz Live", body: `${ball.wicket.playerOut} is out. ${ball.bowler} gets the wicket.` });
+    void notifyMatch(ball.matchId, {
+      title: "Wicket · Krikbuzz Live",
+      body: `${ball.wicket.playerOut} is out. ${ball.bowler} gets the wicket.`,
+      matchId: ball.matchId,
+      url: `/match/${ball.matchId}`,
+      tag: `wicket-${ball.matchId}`,
+    });
 }
 export async function selectInningsHighlights(candidates: string[], fetcher: typeof fetch = fetch) {
   const prompt = `Choose the three most useful factual highlights from this innings. Return only three distinct comma-separated indexes. Do not write or alter any facts. Options: ${candidates.map((line, index) => `${index}: ${line}`).join(" | ")}`; const output = await generateProviderText(prompt, fetcher, { maxTokens: 12, timeoutMs: 1200, retries: 0 }); const indexes = output?.match(/\d+/g)?.map(Number); if (!indexes || indexes.length !== 3 || new Set(indexes).size !== 3 || indexes.some(index => index < 0 || index >= candidates.length))
