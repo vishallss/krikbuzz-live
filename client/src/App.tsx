@@ -9,6 +9,7 @@ import {
   useParams,
 } from "react-router-dom";
 import type { BallRecord } from "@krikbuzz/shared";
+import TeamFlag from "./TeamFlag";
 const API =
   (
     globalThis as typeof globalThis & {
@@ -119,7 +120,10 @@ function Home() {
             {m.status === "complete" ? "COMPLETE" : "LIVE"} · DEMO SIMULATION ·{" "}
             {m.format}
             <strong>
-              {m.teams?.[0]?.shortName} vs {m.teams?.[1]?.shortName}
+              <TeamFlag code={m.teams?.[0]?.shortName ?? "HH"} />
+              {m.teams?.[0]?.shortName} <span className="versus">vs</span>{" "}
+              <TeamFlag code={m.teams?.[1]?.shortName ?? "VV"} />
+              {m.teams?.[1]?.shortName}
             </strong>
             <span>
               {m.score?.runs ?? 0}/{m.score?.wickets ?? 0} ·{" "}
@@ -679,7 +683,9 @@ function MatchCentre() {
           {matchInfo?.format ?? "T20"} · CYCLE {cycle} · INNINGS {innings}
         </small>
         <h2 className="match-title">
-          {matchInfo?.teams?.[0]?.shortName ?? "HH"} <span>vs</span>{" "}
+          <TeamFlag code={matchInfo?.teams?.[0]?.shortName ?? "HH"} />
+          {matchInfo?.teams?.[0]?.shortName ?? "HH"} <span className="versus">vs</span>{" "}
+          <TeamFlag code={matchInfo?.teams?.[1]?.shortName ?? "VV"} />
           {matchInfo?.teams?.[1]?.shortName ?? "VV"}
         </h2>
         {matchInfo?.status === "complete" && matchInfo.result && (
