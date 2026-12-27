@@ -93,6 +93,40 @@ function ProfileMenu() {
     <Link to="/login">Sign in</Link>
   );
 }
+function MatchTileDetails({ match }: { match: any }) {
+  const legalBalls = match.score?.legalBalls ?? 0;
+  const runs = match.score?.runs ?? 0;
+  const wickets = match.score?.wickets ?? 0;
+  const maxBalls = match.format === "ODI" ? 300 : match.format === "T20" ? 120 : null;
+  const battingTeam = match.teams?.[(match.innings ?? 1) - 1]?.name;
+  const firstInnings = match.inningsScores?.find(
+    (row: any) => row.cycle === match.cycle && row.innings === 1,
+  );
+  const target = match.innings === 2 && firstInnings ? firstInnings.runs + 1 : null;
+  const rate = legalBalls ? (runs * 6 / legalBalls).toFixed(2) : "—";
+  return (
+    <div className="tile-details">
+      <div className="tile-facts">
+        <div><small>Innings</small><strong>{match.innings ?? 1}</strong></div>
+        <div><small>Batting</small><strong>{battingTeam ?? "—"}</strong></div>
+        <div><small>Run rate</small><strong>{rate}</strong></div>
+        <div><small>Wickets left</small><strong>{Math.max(0, 10 - wickets)}</strong></div>
+      </div>
+      {maxBalls && (
+        <div className="tile-progress">
+          <div>
+            <span>Innings progress</span>
+            <strong>{Math.floor(legalBalls / 6)}.{legalBalls % 6} / {maxBalls / 6} overs</strong>
+          </div>
+          <progress aria-label="Innings overs completed" max={maxBalls} value={Math.min(legalBalls, maxBalls)} />
+        </div>
+      )}
+      {target !== null && match.status !== "complete" && (
+        <p className="tile-chase">Target {target} · {Math.max(0, target - runs)} runs needed</p>
+      )}
+    </div>
+  );
+}
 function Home() {
   const [matches, setMatches] = useState<any[]>([]);
   useEffect(() => {
@@ -195,6 +229,7 @@ function Home() {
                   </div>
                 ))}
               </div>
+              <MatchTileDetails match={m} />
               <div className="match-tile-footer">
                 <div className="match-tile-score">
                   <strong>

@@ -3663,3 +3663,78 @@ button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .event-popup { animation: none; }
 }
+
+/* Match information on the home card */
+.tile-details {
+  display: grid;
+  gap: 10px;
+}
+
+.tile-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile-facts > div {
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #879cad0a;
+}
+
+.tile-facts small,
+.tile-progress span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tile-facts strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.tile-progress > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 5px;
+}
+
+.tile-progress strong,
+.tile-chase {
+  font-size: 11px;
+}
+
+.tile-progress progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: var(--accent);
+}
+
+.tile-progress progress::-webkit-progress-bar { background: var(--line); }
+.tile-progress progress::-webkit-progress-value { background: var(--accent); }
+.tile-progress progress::-moz-progress-bar { background: var(--accent); }
+
+.tile-chase {
+  margin: 0;
+  color: var(--accent);
+}
+
+@media (max-width: 480px) {
+  .tile-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile-facts > div {
+    padding: 7px 9px;
+  }
+}
