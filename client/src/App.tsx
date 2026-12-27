@@ -958,7 +958,7 @@ function MatchCentre() {
           {!overBalls.length && <span>Waiting for next ball</span>}
         </div>
         <button
-          className="push-button"
+          className="push-button push-toggle"
           onClick={pushEnabled ? disablePush : enablePush}
           aria-pressed={pushEnabled}
         >
@@ -966,7 +966,7 @@ function MatchCentre() {
         </button>
         {pushEnabled && (
           <button
-            className="push-button"
+            className="push-button push-test"
             onClick={sendTestPush}
             disabled={pushTesting}
           >
