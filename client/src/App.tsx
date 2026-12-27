@@ -957,22 +957,24 @@ function MatchCentre() {
           </div>
           {!overBalls.length && <span>Waiting for next ball</span>}
         </div>
-        <button
-          className="push-button push-toggle"
-          onClick={pushEnabled ? disablePush : enablePush}
-          aria-pressed={pushEnabled}
-        >
-          {pushEnabled ? "Disable wicket alerts" : "Enable wicket alerts"}
-        </button>
-        {pushEnabled && (
+        <div className="push-actions">
           <button
-            className="push-button push-test"
-            onClick={sendTestPush}
-            disabled={pushTesting}
+            className="push-button push-toggle"
+            onClick={pushEnabled ? disablePush : enablePush}
+            aria-pressed={pushEnabled}
           >
-            {pushTesting ? "Sending test…" : "Send test alert"}
+            {pushEnabled ? "Disable wicket alerts" : "Enable wicket alerts"}
           </button>
-        )}
+          {pushEnabled && (
+            <button
+              className="push-button push-test"
+              onClick={sendTestPush}
+              disabled={pushTesting}
+            >
+              {pushTesting ? "Sending test…" : "Send test alert"}
+            </button>
+          )}
+        </div>
         {pushState && <small role="status">{pushState}</small>}
       </section>
       <div className="tabs" role="tablist" aria-label="Match centre sections">
