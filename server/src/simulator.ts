@@ -3,10 +3,11 @@ import { Match } from "./models/Match.js";
 import { scoreInnings, type BallRecord } from "@krikbuzz/shared";
 import { publishBall, publishMessage } from "./realtime.js";
 import { onCommittedBall, persistInningsSummary } from "./services/ballEvents.js";
+// Demo lineups are illustrative and are not official match selections.
 const teams = [
-  { name: "Harbour Hawks", shortName: "HH", players: ["Aarav Mehta", "Rohan Iyer", "Kabir Shah", "Dev Malhotra", "Neil Joseph", "Arjun Rao", "Vihaan Das", "Ishaan Sen", "Karan Gill", "Sameer Khan", "Yash Patel"] },
-  { name: "Valley Vipers", shortName: "VV", players: ["Aditya Nair", "Rehan Kapoor", "Manav Bedi", "Dhruv Sethi", "Pranav Roy", "Sahil Menon", "Ayaan Bose", "Ritvik Jain", "Om Kulkarni", "Zain Qureshi", "Aryan Dutta"] }
-].map(t => ({ ...t, players: t.players.map((name, i) => ({ name, role: i < 4 ? "batter" : i > 7 ? "bowler" : i === 6 ? "keeper" : "allrounder" })) }));
+  { name: "India", shortName: "IND", players: ["Rohit Sharma", "Shubman Gill", "Virat Kohli", "Suryakumar Yadav", "Hardik Pandya", "Rishabh Pant", "Axar Patel", "Ravindra Jadeja", "Jasprit Bumrah", "Mohammed Shami", "Kuldeep Yadav"] },
+  { name: "Australia", shortName: "AUS", players: ["Travis Head", "David Warner", "Mitchell Marsh", "Glenn Maxwell", "Marcus Stoinis", "Tim David", "Matthew Wade", "Pat Cummins", "Mitchell Starc", "Adam Zampa", "Josh Hazlewood"] }
+].map(t => ({ ...t, players: t.players.map((name, i) => ({ name, role: i < 4 ? "batter" : i > 7 ? "bowler" : i === 5 || i === 6 ? "keeper" : "allrounder" })) }));
 const flights = new Map<string, Promise<any>>();
 let stopped = false;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -14,6 +15,15 @@ export async function ensureDemoMatch() {
   let match = await Match.findOne({ matchId: "demo" });
   if (!match)
     match = await Match.create({ matchId: "demo", status: "live", format: "T20", cycle: 1, seq: 0, innings: 1, teams });
+  // Rename the legacy demo teams without changing the current innings' players.
+  // The new lineups take effect at the next cycle.
+  if (match.teams[0]?.shortName === "HH" && match.teams[1]?.shortName === "VV") {
+    await Match.updateOne(
+      { matchId: "demo", "teams.0.shortName": "HH", "teams.1.shortName": "VV" },
+      { $set: { "teams.0.name": "India", "teams.0.shortName": "IND", "teams.1.name": "Australia", "teams.1.shortName": "AUS" } }
+    );
+    match = await Match.findOne({ matchId: "demo" }) ?? match;
+  }
   return match;
 }
 export function resolveNextBatters(balls: BallRecord[], active: string[]) {
@@ -111,7 +121,7 @@ export async function nextDemoBall(id = "demo") {
       balls = [];
       score = scoreInnings(balls);
     }
-    const batting = teams[(match.innings - 1) % 2].players.map(p => p.name), bowling = teams[match.innings % 2].players.map(p => p.name);
+    const batting = match.teams[(match.innings - 1) % 2].players.map(p => p.name), bowling = match.teams[match.innings % 2].players.map(p => p.name);
     const out = new Set(balls.filter(b => b.wicket).map(b => b.wicket!.playerOut));
     const active = batting.filter(n => !out.has(n));
     const { striker, nonStriker } = resolveNextBatters(balls, active);
@@ -153,7 +163,7 @@ export const DEMO_PREDICTION_WINDOW_MS = 15000;
 export function demoBallDelay(ball: Pick<BallRecord, "ballInOver" | "extras"> | null) { const legal = ball && ball.extras?.type !== "wide" && ball.extras?.type !== "no-ball"; return legal && ball.ballInOver === 6 ? DEMO_PREDICTION_WINDOW_MS : DEMO_BALL_INTERVAL_MS; }
 export const DEMO_CYCLE_PAUSE_MS = 15000;
 export async function beginNextDemoCycle(id = "demo") {
-  const match = await Match.findOneAndUpdate({ matchId: id, status: "complete" }, { $inc: { cycle: 1 }, $set: { status: "live", innings: 1, score: { runs: 0, wickets: 0, legalBalls: 0 } } }, { new: true }).lean(); if (match)
+  const match = await Match.findOneAndUpdate({ matchId: id, status: "complete" }, { $inc: { cycle: 1 }, $set: { status: "live", innings: 1, score: { runs: 0, wickets: 0, legalBalls: 0 }, teams } }, { new: true }).lean(); if (match)
     publishMessage(id, { type: "match_cycle", match: { status: match.status, cycle: match.cycle, innings: match.innings, score: match.score, result: match.result, results: match.results, inningsScores: match.inningsScores, teams: match.teams } }); return match;
 }
 export function startDemoLoop() {

@@ -182,7 +182,7 @@ function Home() {
                   <div className="match-team" key={index}>
                     <TeamFlag
                       code={
-                        m.teams?.[index]?.shortName ?? (index ? "VV" : "HH")
+                        m.teams?.[index]?.shortName ?? (index ? "AUS" : "IND")
                       }
                     />
                     <span>
@@ -820,10 +820,10 @@ function MatchCentre() {
           {matchInfo?.format ?? "T20"} · CYCLE {cycle} · INNINGS {innings}
         </small>
         <h2 className="match-title">
-          <TeamFlag code={matchInfo?.teams?.[0]?.shortName ?? "HH"} />
-          {matchInfo?.teams?.[0]?.shortName ?? "HH"} <span className="versus">vs</span>{" "}
-          <TeamFlag code={matchInfo?.teams?.[1]?.shortName ?? "VV"} />
-          {matchInfo?.teams?.[1]?.shortName ?? "VV"}
+          <TeamFlag code={matchInfo?.teams?.[0]?.shortName ?? "IND"} />
+          {matchInfo?.teams?.[0]?.shortName ?? "IND"} <span className="versus">vs</span>{" "}
+          <TeamFlag code={matchInfo?.teams?.[1]?.shortName ?? "AUS"} />
+          {matchInfo?.teams?.[1]?.shortName ?? "AUS"}
         </h2>
         {matchInfo?.status === "complete" && matchInfo.result && (
           <div className="match-result" role="status">
