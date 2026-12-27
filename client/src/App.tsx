@@ -825,7 +825,9 @@ function MatchCentre() {
           )}
         <div className="score-line">
           <h1>
-            {score.runs}/{score.wickets}
+            <span className="score-update" key={`${cycle}-${innings}-${score.runs}-${score.wickets}`}>
+              {score.runs}/{score.wickets}
+            </span>
           </h1>
           <p>
             {score.overs}
@@ -1013,8 +1015,8 @@ function MatchCentre() {
           {current
             .slice()
             .reverse()
-            .map((b) => (
-              <p className="delivery" key={`${b.cycle}-${b.innings}-${b.seq}`}>
+            .map((b, index) => (
+              <p className={`delivery${index === 0 ? " delivery-latest" : ""}`} key={`${b.cycle}-${b.innings}-${b.seq}`}>
                 <b>
                   {b.over}.{b.ballInOver}
                 </b>{" "}
