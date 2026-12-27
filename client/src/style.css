@@ -3131,7 +3131,7 @@ button:focus-visible {
   }
 }
 
-/* Delivery positions stay beside the score and fill as legal balls arrive. */
+/* Delivery positions fill as legal balls arrive. */
 .centre .over-tracker {
   margin-top: 12px;
   padding-top: 0;

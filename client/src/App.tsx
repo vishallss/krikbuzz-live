@@ -831,46 +831,6 @@ function MatchCentre() {
             <small> overs</small>
           </p>
         </div>
-        <div className="over-tracker">
-          <small>THIS OVER</small>
-          <div className="chips" aria-label="Six legal ball positions in this over">
-            {Array.from({ length: 6 }, (_, index) => {
-              const events = overSlots.find(([slot]) => slot === index + 1)?.[1] ?? [];
-              const legal = events.find(
-                (ball) => ball.extras.type !== "wide" && ball.extras.type !== "no-ball",
-              );
-              const extras = events.filter(
-                (ball) => ball.extras.type === "wide" || ball.extras.type === "no-ball",
-              );
-              const result = legal
-                ? legal.wicket
-                  ? "W"
-                  : legal.runsBat + legal.extras.runs
-                : null;
-              const extraLabel = extras
-                .map((ball) => `${ball.extras.type === "wide" ? "Wd" : "Nb"}+${ball.runsBat + ball.extras.runs}`)
-                .join(" · ");
-              const resultClass = legal?.wicket
-                ? "wicket"
-                : legal?.runsBat === 6
-                  ? "six"
-                  : legal?.runsBat === 4
-                    ? "four"
-                    : "";
-              return (
-                <span className="over-slot" key={index}>
-                  <b
-                    className={`over-circle ${legal ? resultClass : "pending"}`}
-                    aria-label={legal ? `Ball ${index + 1}: ${result}` : `Ball ${index + 1}: pending`}
-                  >
-                    {result}
-                  </b>
-                  {extraLabel && <small>{extraLabel}</small>}
-                </span>
-              );
-            })}
-          </div>
-        </div>
         <p className="score-meta">
           Current run rate <strong>{score.rr}</strong>
           <span>Ball {lastSeq.current}</span>
@@ -945,6 +905,46 @@ function MatchCentre() {
             </div>
           </div>
         )}
+        <div className="over-tracker">
+          <small>THIS OVER</small>
+          <div className="chips" aria-label="Six legal ball positions in this over">
+            {Array.from({ length: 6 }, (_, index) => {
+              const events = overSlots.find(([slot]) => slot === index + 1)?.[1] ?? [];
+              const legal = events.find(
+                (ball) => ball.extras.type !== "wide" && ball.extras.type !== "no-ball",
+              );
+              const extras = events.filter(
+                (ball) => ball.extras.type === "wide" || ball.extras.type === "no-ball",
+              );
+              const result = legal
+                ? legal.wicket
+                  ? "W"
+                  : legal.runsBat + legal.extras.runs
+                : null;
+              const extraLabel = extras
+                .map((ball) => `${ball.extras.type === "wide" ? "Wd" : "Nb"}+${ball.runsBat + ball.extras.runs}`)
+                .join(" · ");
+              const resultClass = legal?.wicket
+                ? "wicket"
+                : legal?.runsBat === 6
+                  ? "six"
+                  : legal?.runsBat === 4
+                    ? "four"
+                    : "";
+              return (
+                <span className="over-slot" key={index}>
+                  <b
+                    className={`over-circle ${legal ? resultClass : "pending"}`}
+                    aria-label={legal ? `Ball ${index + 1}: ${result}` : `Ball ${index + 1}: pending`}
+                  >
+                    {result}
+                  </b>
+                  {extraLabel && <small>{extraLabel}</small>}
+                </span>
+              );
+            })}
+          </div>
+        </div>
         <div className="push-actions">
           <button
             className="push-button push-toggle"
