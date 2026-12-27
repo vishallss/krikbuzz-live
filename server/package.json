@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json",
+    "dev": "node --watch src/index.js",
+    "build": "node ../scripts/copy-source.mjs",
     "start": "node dist/index.js"
   },
   "dependencies": {
@@ -24,12 +24,5 @@
     "ws": "^8.23.4",
     "zod": "^3.24.1"
   },
-  "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0",
-    "@types/jsonwebtoken": "^9.0.7",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.3"
-  }
+  "devDependencies": {}
 }

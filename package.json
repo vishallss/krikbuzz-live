@@ -11,10 +11,11 @@
     "dev": "concurrently -k -n api,web -c green,blue \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
     "test": "node --test server/test/*.test.mjs",
-    "start": "npm run start -w server"
+    "start": "npm run start -w server",
+    "predev": "npm run build -w shared",
+    "pretest": "npm run build -w shared && npm run build -w server"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
-    "typescript": "^5.7.3"
+    "concurrently": "^9.1.2"
   }
 }

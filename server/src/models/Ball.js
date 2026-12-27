@@ -3,4 +3,3 @@ const ballSchema = new Schema({ matchId: { type: String, required: true }, cycle
 ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });
 ballSchema.index({ matchId: 1, innings: 1, seq: 1 });
 export const Ball = mongoose.model("Ball", ballSchema);
-
