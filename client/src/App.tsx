@@ -829,12 +829,6 @@ function MatchCentre() {
         <ThemeToggle />
       </nav>
       <section className="scoreboard" aria-live="polite">
-        {eventPopup && (
-          <div className={`event-popup ${eventPopup.kind}`} key={eventPopup.seq} role="status">
-            <strong>{eventPopup.kind === "wicket" ? "WICKET!" : eventPopup.kind === "six" ? "SIX!" : "FOUR!"}</strong>
-            <span>{eventPopup.kind === "wicket" ? `${eventPopup.player} is out` : `${eventPopup.player} · ${eventPopup.kind === "six" ? "6 runs" : "4 runs"}`}</span>
-          </div>
-        )}
         <small>
           <span className="live-dot" /> DEMO SIMULATION ·{" "}
           {matchInfo?.format ?? "T20"} · CYCLE {cycle} · INNINGS {innings}
@@ -870,16 +864,24 @@ function MatchCentre() {
               Last cycle: {matchInfo.result.summary}
             </p>
           )}
-        <div className="score-line">
-          <h1>
-            <span className="score-update" key={`${cycle}-${innings}-${score.runs}-${score.wickets}`}>
-              {score.runs}/{score.wickets}
-            </span>
-          </h1>
-          <p>
-            {score.overs}
-            <small> overs</small>
-          </p>
+        <div className="score-heading">
+          <div className="score-line">
+            <h1>
+              <span className="score-update" key={`${cycle}-${innings}-${score.runs}-${score.wickets}`}>
+                {score.runs}/{score.wickets}
+              </span>
+            </h1>
+            <p>
+              {score.overs}
+              <small> overs</small>
+            </p>
+          </div>
+          {eventPopup && (
+            <div className={`event-popup ${eventPopup.kind}`} key={eventPopup.seq} role="status">
+              <strong>{eventPopup.kind === "wicket" ? "WICKET!" : eventPopup.kind === "six" ? "SIX!" : "FOUR!"}</strong>
+              <span>{eventPopup.kind === "wicket" ? `${eventPopup.player} is out` : `${eventPopup.player} · ${eventPopup.kind === "six" ? "6 runs" : "4 runs"}`}</span>
+            </div>
+          )}
         </div>
         <p className="score-meta">
           Current run rate <strong>{score.rr}</strong>
