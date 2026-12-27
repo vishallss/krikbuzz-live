@@ -48,3 +48,20 @@ Mongo models: users (bcrypt hash excluded from JSON), matches (monotonic sequenc
 ## Verification
 
 `npm run build` compiles all workspaces. `npm test` runs the unit, provider-mock and push-crypto tests. Set `MONGODB_URI` to run the Mongo/WebSocket replay integration test rather than skip it. Gemini/Groq are mocked in tests; live provider calls require their respective API key. Web Push encryption/VAPID request creation is mocked; live delivery requires VAPID keys and a reachable browser push service. The 50-client load script accepts `ws://host/ws?matchId=demo&since=latest`, compares delivery sequences and measures cross-client fan-out spread; it requires a running server.
+
+## Test accounts
+
+Create a fan account through Sign up using your own test email and password. For admin testing, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the server environment before starting it. Use a new email. Admin credentials are never committed. The admin-only simulate endpoint requires the admin's bearer token.
+
+## Feature status
+
+- Implemented: fan/admin authentication, simulated live scores, ordered WebSocket replay, predictions and leaderboard, moderated chat, grounded Ask, commentary and innings highlights.
+- Optional configuration: Redis for multiple WebSocket instances, Gemini/Groq for provider-assisted features, and VAPID for browser push.
+- Offline scorecard requires a prior successful load. Voice input and push depend on browser support.
+- Real provider responses, push delivery and production availability depend on your environment.
+
+## AI usage log
+
+The application uses optional Gemini or Groq for commentary, moderation, Ask intent selection and innings highlights. Ask answers and validated highlights use stored facts. Provider failures use deterministic fallbacks. Automated tests use mocked provider responses. Live provider calls require credentials.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, data model and trade-offs.
