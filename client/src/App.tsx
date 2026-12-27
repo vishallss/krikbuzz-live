@@ -229,7 +229,7 @@ function Login() {
       if (!r.ok) throw Error(d.message || "Sign in failed");
       localStorage.setItem("krikbuzz_token", d.token);
       localStorage.setItem("krikbuzz_user", JSON.stringify(d.user));
-      navigate((location.state as any)?.from || "/", { replace: true });
+      navigate((location.state as any)?.from || "/match/demo", { replace: true });
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not sign in");
     } finally {
