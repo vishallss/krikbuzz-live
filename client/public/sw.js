@@ -46,8 +46,6 @@ self.addEventListener("push", (e) => {
   e.waitUntil(
     self.registration.showNotification(d.title, {
       body: d.body,
-      icon: "/icons/icon-192.png",
-      badge: "/icons/badge-72.png",
       tag: d.tag || "krikbuzz-match-update",
       renotify: true,
       data: { url: d.url || (d.matchId ? `/match/${d.matchId}` : "/") },
