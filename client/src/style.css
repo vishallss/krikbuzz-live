@@ -3285,7 +3285,7 @@ button:focus-visible {
   color: var(--accent);
   background: #a9e34b18;
   border-color: #a9e34b50;
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: none;
 }
 
 .centre .tabs button:active {

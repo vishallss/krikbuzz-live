@@ -422,7 +422,6 @@ function MatchCentre() {
               ball.seq === msg.seq ? { ...ball, commentary: msg.text } : ball,
             ),
           );
-          setMessages((prev) => [...prev, msg]);
         }
       };
       socket.onclose = () => {
@@ -470,7 +469,7 @@ function MatchCentre() {
       .catch(() => {});
     fetch(`${API}/api/matches/${id}/chat`)
       .then((r) => r.json())
-      .then((d) => setMessages(d.messages ?? []))
+      .then((d) => setMessages((d.messages ?? []).map((message: any) => ({ ...message, type: "chat", id: message.id ?? message._id }))))
       .catch(() => {});
     return () => {
       closed = true;
@@ -1380,15 +1379,15 @@ function MatchCentre() {
           <h2>Fan chat</h2>
           <p className="subtle">Discuss the match with other fans.</p>
           <div className="chat-list" aria-label="Recent fan messages">
-            {!messages.some((message) => message.type === "chat" || message.text) && (
+            {!messages.some((message) => message.type === "chat" && !!message.userId) && (
               <p className="empty">No messages yet. Start the conversation.</p>
             )}
             {messages
-              .filter((m) => m.type === "chat" || m.text)
+              .filter((m) => m.type === "chat" && !!m.userId)
               .slice(-50)
               .map((m, i) => (
                 <p key={m.id ?? i}>
-                  <b>{m.name ?? "Commentary"}</b> {m.text}
+                  <b>{m.name ?? "Fan"}</b> {m.text}
                 </p>
               ))}
           </div>
