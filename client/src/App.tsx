@@ -274,12 +274,17 @@ function Login() {
   const location = useLocation();
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
+    [confirmPassword, setConfirmPassword] = useState(""),
     [name, setName] = useState(""),
     [signup, setSignup] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (signup && password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -340,16 +345,40 @@ function Login() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {signup && (
+          <>
+            <label htmlFor="auth-confirm-password">Confirm password</label>
+            <input
+              id="auth-confirm-password"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          </>
+        )}
         {error && <p role="alert">{error}</p>}
         <button disabled={busy}>
           {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
         </button>
       </form>
-      <button className="text-button" onClick={() => setSignup(!signup)}>
+      <button className="text-button" onClick={() => {
+        setSignup(!signup);
+        setConfirmPassword("");
+        setError("");
+      }}>
         {signup ? "Already registered? Sign in" : "New here? Create an account"}
       </button>
     </main>
   );
+}
+function appendChat(messages: any[], message: any) {
+  const id = String(message.id ?? message._id ?? "");
+  if (id && messages.some((item) => String(item.id ?? item._id ?? "") === id)) {
+    return messages;
+  }
+  return [...messages, message];
 }
 function MatchCentre() {
   const { id = "demo" } = useParams();
@@ -381,6 +410,13 @@ function MatchCentre() {
   const pendingCommentary = useRef(new Map<number, string>());
   const knownBallSeq = useRef(new Set<number>());
   const token = localStorage.getItem("krikbuzz_token");
+  const chatUserId = JSON.parse(localStorage.getItem("krikbuzz_user") || "null")?.id;
+  const chatListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tab === "Chat" && chatListRef.current) {
+      chatListRef.current.scrollTop = chatListRef.current.scrollHeight;
+    }
+  }, [tab, messages]);
   useEffect(() => {
     let active = true;
     if ("serviceWorker" in navigator) {
@@ -457,7 +493,7 @@ function MatchCentre() {
                 : row,
             ),
           }));
-        else if (msg.type === "chat") setMessages((prev) => [...prev, msg]);
+        else if (msg.type === "chat") setMessages((prev) => appendChat(prev, msg));
         else if (msg.type === "commentary") {
           if (!knownBallSeq.current.has(msg.seq))
             pendingCommentary.current.set(msg.seq, msg.text);
@@ -831,7 +867,7 @@ function MatchCentre() {
     e.preventDefault();
     const d = await post("chat", { text });
     if (d?.chat) {
-      setMessages((m) => [...m, d.chat]);
+      setMessages((m) => appendChat(m, d.chat));
       setText("");
     }
   }
@@ -1435,30 +1471,45 @@ function MatchCentre() {
           <p className="panel-eyebrow">FAN LOUNGE</p>
           <h2>Fan chat</h2>
           <p className="subtle">Discuss the match with other fans.</p>
-          <div className="chat-list" aria-label="Recent fan messages">
+          <div className="chat-list" ref={chatListRef} role="log" aria-label="Recent fan messages" aria-live="polite">
             {!messages.some((message) => message.type === "chat" && !!message.userId) && (
               <p className="empty">No messages yet. Start the conversation.</p>
             )}
             {messages
-              .filter((m) => m.type === "chat" && !!m.userId)
+              .filter((message) => message.type === "chat" && !!message.userId)
               .slice(-50)
-              .map((m, i) => (
-                <p key={m.id ?? i}>
-                  <b>{m.name ?? "Fan"}</b> {m.text}
-                </p>
-              ))}
+              .map((message, index) => {
+                const own = !!chatUserId && String(message.userId) === String(chatUserId);
+                const date = message.createdAt ? new Date(message.createdAt) : null;
+                const time = date && !Number.isNaN(date.getTime())
+                  ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                  : "";
+                return (
+                  <div className={`chat-message ${own ? "own" : "other"}`} key={message.id ?? message._id ?? index}>
+                    {!own && <span className="chat-avatar" aria-hidden="true">{String(message.name || "F").slice(0, 1).toUpperCase()}</span>}
+                    <div className="chat-bubble">
+                      {!own && <strong>{message.name ?? "Fan"}</strong>}
+                      <p>{message.text}</p>
+                      {time && <time dateTime={date!.toISOString()}>{time}</time>}
+                    </div>
+                  </div>
+                );
+              })}
           </div>
-          <form onSubmit={chat}>
-            <input
-              maxLength={300}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              aria-label="Chat message"
-              placeholder="Join the conversation"
-            />
-            <button>Send</button>
-          </form>
-          {!token && <small>Sign in to send a message.</small>}
+          {token ? (
+            <form className="chat-composer" onSubmit={chat}>
+              <input
+                maxLength={300}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                aria-label="Chat message"
+                placeholder="Write a message…"
+              />
+              <button disabled={!text.trim()}>Send</button>
+            </form>
+          ) : (
+            <Link className="chat-signin" to="/login" state={{ from: `/match/${id}` }}>Sign in to chat</Link>
+          )}
         </section>
       )}
       {tab === "Ask" && (
