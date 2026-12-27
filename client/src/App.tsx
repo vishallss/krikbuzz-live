@@ -116,22 +116,35 @@ function Home() {
             }
             state={{ from: `/match/${m.id}` }}
           >
-            <span className="live-dot" />{" "}
-            {m.status === "complete" ? "COMPLETE" : "LIVE"} · DEMO SIMULATION ·{" "}
-            {m.format}
-            <strong>
-              <TeamFlag code={m.teams?.[0]?.shortName ?? "HH"} />
-              {m.teams?.[0]?.shortName} <span className="versus">vs</span>{" "}
-              <TeamFlag code={m.teams?.[1]?.shortName ?? "VV"} />
-              {m.teams?.[1]?.shortName}
-            </strong>
-            <span>
-              {m.score?.runs ?? 0}/{m.score?.wickets ?? 0} ·{" "}
-              {Math.floor((m.score?.legalBalls ?? 0) / 6)}.
-              {(m.score?.legalBalls ?? 0) % 6} overs
-            </span>
+            <div className="match-tile-header">
+              <span className={m.status === "complete" ? "match-badge complete" : "match-badge"}>
+                <i className="live-dot" /> {m.status === "complete" ? "Complete" : "Live"}
+              </span>
+              <span className="match-format">Demo · {m.format ?? "T20"}</span>
+            </div>
+            <div className="match-teams">
+              {[0, 1].map((index) => (
+                <div className="match-team" key={index}>
+                  <TeamFlag code={m.teams?.[index]?.shortName ?? (index ? "VV" : "HH")} />
+                  <span>
+                    <strong>{m.teams?.[index]?.shortName ?? "Team"}</strong>
+                    <small>{m.teams?.[index]?.name}</small>
+                  </span>
+                  {index === 0 && <span className="match-versus">vs</span>}
+                </div>
+              ))}
+            </div>
+            <div className="match-tile-footer">
+              <div className="match-tile-score">
+                <strong>{m.score?.runs ?? 0}/{m.score?.wickets ?? 0}</strong>
+                <span>{Math.floor((m.score?.legalBalls ?? 0) / 6)}.{(m.score?.legalBalls ?? 0) % 6} overs</span>
+              </div>
+              <span className="match-open">Open match →</span>
+            </div>
             {m.result?.summary && (
-              <span className="tile-result">{m.result.summary}</span>
+              <span className="tile-result">
+                {m.status === "complete" ? "Result" : "Last cycle"} · {m.result.summary}
+              </span>
             )}
           </Link>
         ))

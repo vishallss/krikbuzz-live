@@ -1868,3 +1868,76 @@ footer {
   width: 36px;
   height: 24px;
 }
+
+/* Match cards */
+.match-tile,
+.match-tile:hover {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(18px, 3vw, 26px);
+  border-radius: 14px;
+  color: inherit;
+}
+.match-tile {
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.match-tile:hover,
+.match-tile:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 5px 24px #0002;
+}
+.match-tile-header,
+.match-tile-footer,
+.match-teams,
+.match-team,
+.match-tile-score {
+  display: flex;
+  align-items: center;
+}
+.match-tile-header,
+.match-tile-footer {
+  justify-content: space-between;
+  gap: 12px;
+}
+.match-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #a9e34b18;
+  color: var(--accent);
+  font: 700 11px 'DM Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: .7px;
+}
+.match-badge.complete { background: #8795a020; color: var(--muted); }
+.match-badge .live-dot { display: inline-block; }
+.match-badge.complete .live-dot { background: var(--muted); box-shadow: none; }
+.match-format,
+.match-team small,
+.match-tile-score span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.match-teams { flex-wrap: wrap; gap: 14px 20px; }
+.match-team { gap: 9px; }
+.match-team .team-flag { margin: 0; width: 40px; height: 28px; }
+.match-team > span:not(.match-versus) { display: flex; flex-direction: column; gap: 2px; }
+.match-team strong { font: 700 18px Manrope, sans-serif; }
+.match-versus { margin-left: 8px; color: var(--muted); font-size: 12px; }
+.match-tile-footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.match-tile-score { gap: 10px; }
+.match-tile-score strong { font: 800 26px Manrope, sans-serif; font-variant-numeric: tabular-nums; }
+.match-open { color: var(--accent); font-size: 13px; font-weight: 700; }
+.match-tile .tile-result { color: var(--muted); font-size: 12px; font-weight: 600; }
+.light .match-badge,
+.light .match-open { color: #477500; }
+@media (prefers-reduced-motion: reduce) {
+  .match-tile { transition: none; }
+}
