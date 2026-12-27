@@ -305,6 +305,7 @@ function MatchCentre() {
     [summary, setSummary] = useState<any>(null),
     [matchInfo, setMatchInfo] = useState<any>(null),
     [loading, setLoading] = useState(true);
+  const [pushTesting, setPushTesting] = useState(false);
   const lastSeq = useRef(0);
   const pendingCommentary = useRef(new Map<number, string>());
   const knownBallSeq = useRef(new Set<number>());
@@ -630,12 +631,33 @@ function MatchCentre() {
         (c) => c.charCodeAt(0),
       );
       const reg = await navigator.serviceWorker.ready;
-      const sub =
-        (await reg.pushManager.getSubscription()) ??
-        (await reg.pushManager.subscribe({
+      let sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const subscribedKey = sub.options.applicationServerKey;
+        const currentKey = subscribedKey && new Uint8Array(subscribedKey);
+        const keyMatches =
+          currentKey?.byteLength === key.byteLength &&
+          key.every((byte, index) => byte === currentKey[index]);
+        if (!keyMatches) {
+          const removed = await fetch(`${API}/api/push/${id}/subscribe`, {
+            method: "DELETE",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+          });
+          if (!removed.ok) throw Error("Could not refresh the push subscription");
+          await sub.unsubscribe();
+          sub = null;
+        }
+      }
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: key,
-        }));
+        });
+      }
       const result = await fetch(`${API}/api/push/${id}/subscribe`, {
         method: "POST",
         headers: {
@@ -679,6 +701,32 @@ function MatchCentre() {
       setPushState(
         e instanceof Error ? e.message : "Could not disable wicket alerts.",
       );
+    }
+  }
+  async function sendTestPush() {
+    if (!token) {
+      setPushState("Sign in to test wicket alerts.");
+      return;
+    }
+    setPushTesting(true);
+    setPushState("Sending test notification...");
+    try {
+      const response = await fetch(`${API}/api/push/${id}/test`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.message || "Could not send a test notification");
+      setPushState(
+        "Push service accepted the test. Check this device’s notification center.",
+      );
+    } catch (e) {
+      setPushState(
+        e instanceof Error ? e.message : "Could not send a test notification.",
+      );
+    } finally {
+      setPushTesting(false);
     }
   }
   async function post(path: string, body: any) {
@@ -910,6 +958,15 @@ function MatchCentre() {
         >
           {pushEnabled ? "Disable wicket alerts" : "Enable wicket alerts"}
         </button>
+        {pushEnabled && (
+          <button
+            className="push-button"
+            onClick={sendTestPush}
+            disabled={pushTesting}
+          >
+            {pushTesting ? "Sending test…" : "Send test alert"}
+          </button>
+        )}
         {pushState && <small role="status">{pushState}</small>}
       </section>
       <div className="tabs" role="tablist" aria-label="Match centre sections">
