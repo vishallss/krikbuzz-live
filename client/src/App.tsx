@@ -472,14 +472,11 @@ function MatchCentre() {
     (b) => b.cycle === cycle && b.innings === innings,
   );
   const latestBall = current[current.length - 1];
-  const currentLiveBalls = liveBalls.filter(
-    (b) => b.cycle === cycle && b.innings === innings,
-  );
-  const liveOverNumber = currentLiveBalls[currentLiveBalls.length - 1]?.over;
+  const liveOverNumber = current[current.length - 1]?.over;
   const overBalls =
     liveOverNumber === undefined
       ? []
-      : currentLiveBalls.filter((b) => b.over === liveOverNumber);
+      : current.filter((b) => b.over === liveOverNumber);
   const overSlots = Array.from(
     overBalls
       .reduce((groups, b) => {
@@ -834,6 +831,46 @@ function MatchCentre() {
             <small> overs</small>
           </p>
         </div>
+        <div className="over-tracker">
+          <small>THIS OVER</small>
+          <div className="chips" aria-label="Six legal ball positions in this over">
+            {Array.from({ length: 6 }, (_, index) => {
+              const events = overSlots.find(([slot]) => slot === index + 1)?.[1] ?? [];
+              const legal = events.find(
+                (ball) => ball.extras.type !== "wide" && ball.extras.type !== "no-ball",
+              );
+              const extras = events.filter(
+                (ball) => ball.extras.type === "wide" || ball.extras.type === "no-ball",
+              );
+              const result = legal
+                ? legal.wicket
+                  ? "W"
+                  : legal.runsBat + legal.extras.runs
+                : null;
+              const extraLabel = extras
+                .map((ball) => `${ball.extras.type === "wide" ? "Wd" : "Nb"}+${ball.runsBat + ball.extras.runs}`)
+                .join(" · ");
+              const resultClass = legal?.wicket
+                ? "wicket"
+                : legal?.runsBat === 6
+                  ? "six"
+                  : legal?.runsBat === 4
+                    ? "four"
+                    : "";
+              return (
+                <span className="over-slot" key={index}>
+                  <b
+                    className={`over-circle ${legal ? resultClass : "pending"}`}
+                    aria-label={legal ? `Ball ${index + 1}: ${result}` : `Ball ${index + 1}: pending`}
+                  >
+                    {result}
+                  </b>
+                  {extraLabel && <small>{extraLabel}</small>}
+                </span>
+              );
+            })}
+          </div>
+        </div>
         <p className="score-meta">
           Current run rate <strong>{score.rr}</strong>
           <span>Ball {lastSeq.current}</span>
@@ -908,55 +945,6 @@ function MatchCentre() {
             </div>
           </div>
         )}
-        <div className="over-tracker">
-          <small>THIS OVER</small>
-          <div
-            className="chips"
-            aria-label="Over ball positions, including wides and no-balls"
-          >
-            {overSlots.map(([slot, events]) => {
-              const legal = events.find(
-                (b) => b.extras.type !== "wide" && b.extras.type !== "no-ball",
-              );
-              const extras = events.filter(
-                (b) => b.extras.type === "wide" || b.extras.type === "no-ball",
-              );
-              const result = legal
-                ? legal.wicket
-                  ? "W"
-                  : legal.runsBat + legal.extras.runs
-                : extras
-                    .map((b) => (b.extras.type === "wide" ? "Wd" : "Nb"))
-                    .join("/");
-              const extraLabel = extras
-                .map(
-                  (b) =>
-                    `${b.extras.type === "wide" ? "Wd" : "Nb"}+${b.runsBat + b.extras.runs}`,
-                )
-                .join(" · ");
-              return (
-                <span className="over-slot" key={slot}>
-                  <b
-                    className={
-                      legal?.wicket
-                        ? "wicket"
-                        : legal?.runsBat === 6
-                          ? "six"
-                          : legal?.runsBat === 4
-                            ? "four"
-                            : ""
-                    }
-                    title={events.map((b) => b.commentary).join("; ")}
-                  >
-                    {result}
-                  </b>
-                  {extraLabel && <small>{extraLabel}</small>}
-                </span>
-              );
-            })}
-          </div>
-          {!overBalls.length && <span>Waiting for next ball</span>}
-        </div>
         <div className="push-actions">
           <button
             className="push-button push-toggle"

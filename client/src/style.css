@@ -3130,3 +3130,45 @@ button:focus-visible {
     animation: none;
   }
 }
+
+/* Delivery positions stay beside the score and fill as legal balls arrive. */
+.centre .over-tracker {
+  margin-top: 12px;
+  padding-top: 0;
+  border-top: 0;
+  flex-wrap: wrap;
+}
+
+.centre .over-tracker .chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: clamp(5px, 1.4vw, 10px);
+}
+
+.centre .over-tracker .chips .over-circle {
+  display: grid;
+  place-items: center;
+  width: clamp(29px, 7vw, 40px);
+  height: clamp(29px, 7vw, 40px);
+  border-radius: 50%;
+  font-size: 14px;
+}
+
+.centre .over-tracker .chips .over-circle.pending {
+  background: transparent;
+  border: 2px dashed #718292;
+  box-shadow: none;
+  animation: none;
+}
+
+.light .centre .over-tracker .chips .over-circle.pending {
+  border-color: #81919a;
+}
+
+@media (max-width: 480px) {
+  .centre .over-tracker {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+}
