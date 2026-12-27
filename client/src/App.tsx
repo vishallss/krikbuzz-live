@@ -16,10 +16,11 @@ const API =
       __KRiKBUZZ_API_URL__?: string;
     }
   ).__KRiKBUZZ_API_URL__ || "";
-const matchTabs = ["Live", "Scorecard", "Stats", "Predict", "Chat", "Ask"] as const;
+const matchTabs = ["Live", "Commentary", "Scorecard", "Stats", "Predict", "Chat", "Ask"] as const;
 
 const tabIcons: Record<(typeof matchTabs)[number], string> = {
   Live: "M2 12h4l3-8 5 16 3-8h5",
+  Commentary: "M4 4h16v13H9l-5 4z M8 8h8 M8 12h6",
   Scorecard: "M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4",
   Stats: "M4 20h16 M7 16v-5 M12 16V5 M17 16V8",
   Predict: "M12 3v3 M12 18v3 M3 12h3 M18 12h3 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z",
@@ -477,6 +478,7 @@ function MatchCentre() {
       socket?.close();
     };
   }, [id]);
+  const [commentaryFilter, setCommentaryFilter] = useState("All");
   const latest = balls[balls.length - 1];
   const cycle = Math.max(latest?.cycle ?? 1, matchInfo?.cycle ?? 1);
   const innings =
@@ -1046,40 +1048,133 @@ function MatchCentre() {
           {!loading && !balls.length && (
             <p className="empty">Waiting for the first delivery…</p>
           )}
-          {current
-            .slice()
-            .reverse()
-            .map((b, index) => (
-              <p className={`delivery${index === 0 ? " delivery-latest" : ""}`} key={`${b.cycle}-${b.innings}-${b.seq}`}>
-                <b>
-                  {b.over}.{b.ballInOver}
-                </b>{" "}
-                {b.commentary}
-                <span>{b.runsBat + b.extras.runs || "·"}</span>
-              </p>
+          {current.length > 0 && (
+            <div className="live-overview">
+              <div>
+                <small>Current score</small>
+                <strong>{score.runs}/{score.wickets}</strong>
+              </div>
+              <div>
+                <small>Overs</small>
+                <strong>{score.overs}</strong>
+              </div>
+              <div>
+                <small>Run rate</small>
+                <strong>{score.rr}</strong>
+              </div>
+            </div>
+          )}
+          {current.slice(-3).reverse().map((ball, index) => (
+            <p className={`delivery${index === 0 ? " delivery-latest" : ""}`} key={ball.seq}>
+              <b>{ball.over}.{ball.ballInOver}</b>
+              {ball.commentary}
+              <span>{ball.wicket ? "W" : ball.runsBat + ball.extras.runs || "·"}</span>
+            </p>
+          ))}
+          <button className="section-link" onClick={() => setTab("Commentary")}>
+            View full commentary →
+          </button>
+        </section>
+      )}
+      {tab === "Commentary" && (
+        <section className="card match-panel commentary-panel">
+          <div className="section-head">
+            <div>
+              <p className="panel-eyebrow">MATCH FEED</p>
+              <h2>Commentary</h2>
+              <p className="subtle">Every delivery, newest first.</p>
+            </div>
+            <span className={`connection ${status.toLowerCase()}`}>● {status}</span>
+          </div>
+          <div className="commentary-filters" role="group" aria-label="Filter commentary">
+            {["All", "Wickets", "Boundaries", "Extras"].map((filter) => (
+              <button
+                key={filter}
+                aria-pressed={commentaryFilter === filter}
+                onClick={() => setCommentaryFilter(filter)}
+              >
+                {filter}
+              </button>
             ))}
+          </div>
+          {(() => {
+            const entries = current.slice().reverse().filter((ball) => {
+              if (commentaryFilter === "Wickets") return !!ball.wicket;
+              if (commentaryFilter === "Boundaries") return ball.runsBat === 4 || ball.runsBat === 6;
+              if (commentaryFilter === "Extras") return ball.extras.runs > 0;
+              return true;
+            });
+            return entries.length ? (
+              <div className="commentary-feed">
+                {entries.map((ball) => (
+                  <article className="commentary-entry" key={ball.seq}>
+                    <span className="commentary-over">{ball.over}.{ball.ballInOver}</span>
+                    <div>
+                      <strong>{ball.bowler} to {ball.striker}</strong>
+                      <p>{ball.commentary}</p>
+                    </div>
+                    <b className={`commentary-result ${ball.wicket ? "wicket" : ball.runsBat === 6 ? "six" : ball.runsBat === 4 ? "four" : ""}`}>
+                      {ball.wicket ? "W" : ball.extras.type === "wide" ? `Wd+${ball.extras.runs}` : ball.extras.type === "no-ball" ? `Nb+${ball.runsBat + ball.extras.runs}` : ball.runsBat + ball.extras.runs || "·"}
+                    </b>
+                  </article>
+                ))}
+              </div>
+            ) : <p className="empty">{loading ? "Loading commentary…" : "No matching deliveries yet."}</p>;
+          })()}
         </section>
       )}
       {tab === "Scorecard" && (
-        <section className="card">
-          <h2>Batting scorecard</h2>
-          <p className="subtle">
-            Cycle {cycle} · Innings {innings} · {score.overs} overs
-          </p>
-          {Object.entries(batterTotals).map(([name, x]: any) => (
-            <p className="stat-row" key={name}>
-              {name}
-              <span>
-                {x.runs} ({x.balls}) · 4s {x.fours} · 6s {x.sixes} · SR{" "}
-                {x.balls ? ((x.runs * 100) / x.balls).toFixed(1) : "0.0"}
-              </span>
-            </p>
-          ))}
+        <section className="card match-panel scorecard-panel">
+          <p className="panel-eyebrow">PLAYER NUMBERS</p>
+          <h2>Scorecard</h2>
+          <p className="subtle">Cycle {cycle} · Innings {innings} · {score.overs} overs</p>
+          <div className="scorecard-total">
+            <span>Innings total</span>
+            <strong>{score.runs}/{score.wickets}</strong>
+          </div>
+          <h3>Batting</h3>
+          <div className="scorecard-table-wrap">
+            <table className="scorecard-table">
+              <thead>
+                <tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
+              </thead>
+              <tbody>
+                {Object.entries(batterTotals).map(([name, x]: any) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td>{x.runs}</td><td>{x.balls}</td><td>{x.fours}</td><td>{x.sixes}</td>
+                    <td>{x.balls ? ((x.runs * 100) / x.balls).toFixed(1) : "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3>Bowling</h3>
+          <div className="scorecard-table-wrap">
+            <table className="scorecard-table">
+              <thead><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th></tr></thead>
+              <tbody>
+                {Object.entries(bowlerTotals).map(([name, x]: any) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td>{Math.floor(x.legal / 6)}.{x.legal % 6}</td>
+                    <td>{x.runs}</td><td>{x.wickets}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
       {tab === "Stats" && (
-        <section className="card">
+        <section className="card match-panel stats-panel">
+          <p className="panel-eyebrow">MATCH ANALYSIS</p>
           <h2>Match stats</h2>
+          <div className="live-overview">
+            <div><small>Runs</small><strong>{score.runs}</strong></div>
+            <div><small>Wickets</small><strong>{score.wickets}</strong></div>
+            <div><small>Run rate</small><strong>{score.rr}</strong></div>
+          </div>
           <p className="subtle">Cycle {cycle} · Innings comparison</p>
           <button
             className="summary-button"
@@ -1174,7 +1269,7 @@ function MatchCentre() {
         </section>
       )}
       {tab === "Predict" && (
-        <section className="card prediction-card">
+        <section className="card match-panel prediction-card">
           <div className="section-head">
             <div>
               <h2>Predict an upcoming over</h2>
@@ -1280,9 +1375,14 @@ function MatchCentre() {
         </section>
       )}
       {tab === "Chat" && (
-        <section className="card">
+        <section className="card match-panel chat-panel">
+          <p className="panel-eyebrow">FAN LOUNGE</p>
           <h2>Fan chat</h2>
-          <div className="chat-list">
+          <p className="subtle">Discuss the match with other fans.</p>
+          <div className="chat-list" aria-label="Recent fan messages">
+            {!messages.some((message) => message.type === "chat" || message.text) && (
+              <p className="empty">No messages yet. Start the conversation.</p>
+            )}
             {messages
               .filter((m) => m.type === "chat" || m.text)
               .slice(-50)
@@ -1297,6 +1397,7 @@ function MatchCentre() {
               maxLength={300}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              aria-label="Chat message"
               placeholder="Join the conversation"
             />
             <button>Send</button>
@@ -1305,8 +1406,10 @@ function MatchCentre() {
         </section>
       )}
       {tab === "Ask" && (
-        <section className="card">
+        <section className="card match-panel ask-panel">
+          <p className="panel-eyebrow">MATCH ASSISTANT</p>
           <h2>Ask the match</h2>
+          <p className="subtle">Get answers from the recorded match statistics.</p>
           <div className="suggestions">
             {[
               "What is the score?",
@@ -1323,6 +1426,7 @@ function MatchCentre() {
             <input
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
+              aria-label="Match question"
               placeholder="Ask about recorded match stats"
             />
             <button type="button" onClick={speak} aria-label="Speak question">
@@ -1330,7 +1434,7 @@ function MatchCentre() {
             </button>
             <button>Ask</button>
           </form>
-          {answer && <p className="answer">{answer}</p>}
+          {answer && <p className="answer" role="status">{answer}</p>}
         </section>
       )}
       <Link className="back" to="/">
