@@ -715,6 +715,10 @@ function MatchCentre() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error("The test alert API is unavailable. Please try again after the server updates.");
+      }
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.message || "Could not send a test notification");

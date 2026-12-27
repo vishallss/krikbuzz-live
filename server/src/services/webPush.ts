@@ -12,9 +12,22 @@ export function encryptPush(publicKey: string, auth: string, payload: string) {
 function vapidJwt(endpoint: string) { const audience = new URL(endpoint).origin; const publicKey = process.env.VAPID_PUBLIC_KEY!, raw = process.env.VAPID_PRIVATE_KEY!; const now = Math.floor(Date.now() / 1000); const header = b64u(Buffer.from(JSON.stringify({ typ: "JWT", alg: "ES256" }))), body = b64u(Buffer.from(JSON.stringify({ aud: audience, exp: now + 3600, sub: process.env.VAPID_SUBJECT || "mailto:admin@example.com" }))); const data = `${header}.${body}`; const sig = crypto.sign("sha256", Buffer.from(data), { key: privateKey(b64(raw)), dsaEncoding: "ieee-p1363" }); return { authorization: `vapid t=${data}.${b64u(sig)}, k=${publicKey}`, publicKey }; }
 export async function sendPush(subscription: any, payload: string, fetcher: typeof fetch = fetch) { const vapid = vapidJwt(subscription.endpoint); const body = encryptPush(subscription.keys.p256dh, subscription.keys.auth, payload); return fetcher(subscription.endpoint, { method: "POST", headers: { Authorization: vapid.authorization, TTL: "60", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" }, body } as RequestInit); }
 export async function notifyMatch(matchId: string, payload: unknown) {
-  const subs = await PushSubscription.find({ matchId }).lean(); await Promise.allSettled(subs.map(async (s) => {
-    const response = await sendPush(s, JSON.stringify(payload)); if (response.status === 404 || response.status === 410)
+  const subs = await PushSubscription.find({ matchId }).lean();
+  const results = await Promise.allSettled(subs.map(async (s) => {
+    const response = await sendPush(s, JSON.stringify(payload));
+    if (response.status === 404 || response.status === 410) {
       await PushSubscription.deleteOne({ _id: s._id });
+      return;
+    }
+    if (!response.ok)
+      throw new Error(`Push service returned HTTP ${response.status}`);
   }));
+  results.forEach((result) => {
+    if (result.status === "rejected")
+      console.error("Web Push delivery failed", {
+        matchId,
+        error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
+  });
 }
 

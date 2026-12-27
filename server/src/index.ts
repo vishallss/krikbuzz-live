@@ -26,6 +26,9 @@ app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 app.use("/api/auth", authRouter);
 app.use("/api/matches", matchesRouter);
 app.use("/api/push", pushRouter);
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "not_found", message: "API endpoint not found" });
+});
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => { logger.error({ err }, "request failed"); res.status(500).json({ error: "internal_error", message: "An unexpected server error occurred" }); });
 async function start() {
   if (!process.env.MONGODB_URI)
