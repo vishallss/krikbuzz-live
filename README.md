@@ -4,7 +4,7 @@ Mobile-first live cricket match centre built with React, Express, TypeScript, Mo
 
 ## Run locally
 
-1. Copy `.env.example` to `.env`; set a MongoDB replica-set URI and a random JWT secret of at least 32 characters. Optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` creates the admin user at startup.
+1. Copy `.env.example` to `.env`; set a MongoDB replica-set URI and a random JWT secret of at least 32 characters. Optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` creates the admin user at startup if the email is unused. Existing accounts and passwords are never overwritten. Use a unique email and a password of 8–128 characters, then restart the server. Check startup logs for configuration warnings.
 2. Start MongoDB as a replica set. The supplied compose file provides a local container on port 27018 (`docker compose up mongo mongo-init redis`).
 3. Run `npm run dev`. Vite is on 5173 and the API/WebSocket server is on 4000. The Vite `/api` proxy forwards to port 4000.
 4. Open `/`, create a fan account, then open the demo match. Admin credentials are set through the optional environment variables.

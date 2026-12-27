@@ -39,10 +39,28 @@ async function start() {
   await connectRealtimeRedis();
   const simulatorEnabled = process.env.SIMULATOR_ENABLED !== "false";
   if (simulatorEnabled) await ensureDemoMatch();
-  if (simulatorEnabled && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
-    const email = process.env.ADMIN_EMAIL.toLowerCase();
-    if (!await User.exists({ email }))
-      await User.create({ email, name: "Krikbuzz Admin", passwordHash: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12), role: "admin" });
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword) {
+    if (adminPassword.length < 8 || adminPassword.length > 128) {
+      throw new Error("ADMIN_PASSWORD must contain between 8 and 128 characters");
+    }
+    const existing = await User.findOne({ email: adminEmail }).select("+passwordHash");
+    if (!existing) {
+      await User.create({
+        email: adminEmail,
+        name: "Krikbuzz Admin",
+        passwordHash: await bcrypt.hash(adminPassword, 12),
+        role: "admin",
+      });
+      logger.info("Admin account created");
+    } else if (existing.role !== "admin") {
+      logger.warn("Configured admin email belongs to a fan account. Use a different admin email.");
+    } else if (!await bcrypt.compare(adminPassword, existing.passwordHash)) {
+      logger.warn("Configured admin password differs from the existing account. Existing credentials were left unchanged.");
+    }
+  } else if (adminEmail || adminPassword) {
+    logger.warn("Set both ADMIN_EMAIL and ADMIN_PASSWORD to create an admin account.");
   }
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/dist");
   app.use(express.static(root));
