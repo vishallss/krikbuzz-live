@@ -103,56 +103,101 @@ function Home() {
           Follow the score, make your call, and join the conversation.
         </p>
       </header>
-      <h2 className="section-title">Match centre</h2>
-      {matches.length ? (
-        matches.map((m) => (
-          <Link
-            key={m.id}
-            className="match-tile"
-            to={
-              localStorage.getItem("krikbuzz_token")
-                ? `/match/${m.id}`
-                : "/login"
-            }
-            state={{ from: `/match/${m.id}` }}
-          >
-            <div className="match-tile-header">
-              <span className={m.status === "complete" ? "match-badge complete" : "match-badge"}>
-                <i className="live-dot" /> {m.status === "complete" ? "Complete" : "Live"}
-              </span>
-              <span className="match-format">Demo · {m.format ?? "T20"}</span>
-            </div>
-            <div className="match-teams">
-              {[0, 1].map((index) => (
-                <div className="match-team" key={index}>
-                  <TeamFlag code={m.teams?.[index]?.shortName ?? (index ? "VV" : "HH")} />
-                  <span>
-                    <strong>{m.teams?.[index]?.shortName ?? "Team"}</strong>
-                    <small>{m.teams?.[index]?.name}</small>
-                  </span>
-                  {index === 0 && <span className="match-versus">vs</span>}
-                </div>
-              ))}
-            </div>
-            <div className="match-tile-footer">
-              <div className="match-tile-score">
-                <strong>{m.score?.runs ?? 0}/{m.score?.wickets ?? 0}</strong>
-                <span>{Math.floor((m.score?.legalBalls ?? 0) / 6)}.{(m.score?.legalBalls ?? 0) % 6} overs</span>
-              </div>
-              <span className="match-open">Open match →</span>
-            </div>
-            {m.result?.summary && (
-              <span className="tile-result">
-                {m.status === "complete" ? "Result" : "Last cycle"} · {m.result.summary}
-              </span>
-            )}
-          </Link>
-        ))
-      ) : (
-        <div className="empty">
-          Match list is loading or the API is offline.
+      <section className="matches-section" aria-labelledby="matches-title">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">FOLLOW THE ACTION</p>
+            <h2 className="section-title" id="matches-title">
+              Match centre
+            </h2>
+          </div>
+          {matches.length > 0 && (
+            <span className="match-count">
+              {matches.length} {matches.length === 1 ? "match" : "matches"}
+            </span>
+          )}
         </div>
-      )}
+        {matches.length ? (
+          matches.map((m) => (
+            <Link
+              key={m.id}
+              className="match-tile"
+              to={
+                localStorage.getItem("krikbuzz_token")
+                  ? `/match/${m.id}`
+                  : "/login"
+              }
+              state={{ from: `/match/${m.id}` }}
+            >
+              <div className="match-tile-header">
+                <span
+                  className={
+                    m.status === "complete"
+                      ? "match-badge complete"
+                      : "match-badge"
+                  }
+                >
+                  <i className="live-dot" />{" "}
+                  {m.status === "complete" ? "Complete" : "Live"}
+                </span>
+                <span className="match-format">
+                  {m.status === "complete"
+                    ? "MATCH RESULT"
+                    : "DEMO SIMULATION"}{" "}
+                  · {m.format ?? "T20"}
+                </span>
+              </div>
+              <div className="match-teams">
+                {[0, 1].map((index) => (
+                  <div className="match-team" key={index}>
+                    <TeamFlag
+                      code={
+                        m.teams?.[index]?.shortName ?? (index ? "VV" : "HH")
+                      }
+                    />
+                    <span>
+                      <strong>{m.teams?.[index]?.shortName ?? "Team"}</strong>
+                      {m.teams?.[index]?.name && (
+                        <small>{m.teams[index].name}</small>
+                      )}
+                    </span>
+                    {index === 0 && <span className="match-versus">vs</span>}
+                  </div>
+                ))}
+              </div>
+              <div className="match-tile-footer">
+                <div className="match-tile-score">
+                  <strong>
+                    {m.score?.runs ?? 0}/{m.score?.wickets ?? 0}
+                  </strong>
+                  <span>
+                    {Math.floor((m.score?.legalBalls ?? 0) / 6)}.
+                    {(m.score?.legalBalls ?? 0) % 6} overs
+                  </span>
+                </div>
+                <span className="match-open">
+                  {m.status === "complete" ? "View scorecard" : "Follow match"}{" "}
+                  <span aria-hidden="true">→</span>
+                </span>
+              </div>
+              {m.result?.summary && (
+                <span className="tile-result">
+                  {m.status === "complete" ? "Result" : "Last cycle"} ·{" "}
+                  {m.result.summary}
+                </span>
+              )}
+            </Link>
+          ))
+        ) : (
+          <div className="empty">
+            <span className="empty-ball" aria-hidden="true">
+              ●
+            </span>
+            <strong>Match list is loading or the API is offline.</strong>
+            <span>Please check back shortly for match updates.</span>
+          </div>
+        )}
+      </section>
       <footer>
         KRiKBUZZ LIVE <span>Built for the love of the game.</span>
       </footer>
