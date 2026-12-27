@@ -335,6 +335,12 @@ function MatchCentre() {
     [summary, setSummary] = useState<any>(null),
     [matchInfo, setMatchInfo] = useState<any>(null),
     [loading, setLoading] = useState(true);
+  const [eventPopup, setEventPopup] = useState<{ seq: number; kind: "four" | "six" | "wicket"; player: string } | null>(null);
+  useEffect(() => {
+    if (!eventPopup) return;
+    const timer = window.setTimeout(() => setEventPopup(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [eventPopup]);
   const [pushTesting, setPushTesting] = useState(false);
   const lastSeq = useRef(0);
   const pendingCommentary = useRef(new Map<number, string>());
@@ -358,9 +364,11 @@ function MatchCentre() {
     let closed = false,
       socket: WebSocket | undefined,
       timer: number | undefined,
-      attempt = 0;
+      attempt = 0,
+      synced = false;
     const connect = () => {
       if (closed) return;
+      synced = false;
       setStatus(attempt ? "Reconnecting" : "Offline");
       const proto = location.protocol === "https:" ? "wss" : "ws";
       socket = new WebSocket(
@@ -379,6 +387,10 @@ function MatchCentre() {
           const commentary = pendingCommentary.current.get(msg.seq);
           pendingCommentary.current.delete(msg.seq);
           const ball = commentary ? { ...msg, commentary } : msg;
+          if (synced) {
+            const kind = ball.wicket ? "wicket" : ball.runsBat === 6 ? "six" : ball.runsBat === 4 ? "four" : null;
+            if (kind) setEventPopup({ seq: ball.seq, kind, player: ball.striker });
+          }
           setBalls((prev) =>
             prev.some((item) => item.seq === ball.seq)
               ? prev
@@ -389,6 +401,8 @@ function MatchCentre() {
               ? prev
               : [...prev, ball].sort((a, b) => a.seq - b.seq),
           );
+        } else if (msg.type === "sync_complete") {
+          synced = true;
         } else if (msg.type === "match_result")
           setMatchInfo((prev: any) => ({
             ...prev,
@@ -815,6 +829,12 @@ function MatchCentre() {
         <ThemeToggle />
       </nav>
       <section className="scoreboard" aria-live="polite">
+        {eventPopup && (
+          <div className={`event-popup ${eventPopup.kind}`} key={eventPopup.seq} role="status">
+            <strong>{eventPopup.kind === "wicket" ? "WICKET!" : eventPopup.kind === "six" ? "SIX!" : "FOUR!"}</strong>
+            <span>{eventPopup.kind === "wicket" ? `${eventPopup.player} is out` : `${eventPopup.player} · ${eventPopup.kind === "six" ? "6 runs" : "4 runs"}`}</span>
+          </div>
+        )}
         <small>
           <span className="live-dot" /> DEMO SIMULATION ·{" "}
           {matchInfo?.format ?? "T20"} · CYCLE {cycle} · INNINGS {innings}

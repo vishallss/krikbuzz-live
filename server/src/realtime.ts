@@ -161,7 +161,10 @@ export function attachWebSocket(server: Server) {
       void Ball.find({ matchId, seq: { $gt: since } })
         .sort({ seq: 1 })
         .lean()
-        .then((rows) => deliverReplay(client, rows))
+        .then(async (rows) => {
+          await deliverReplay(client, rows);
+          send(client, { type: "sync_complete", seq: client.last });
+        })
         .catch(() => ws.close(1011, "replay failed"));
 
       ws.on("pong", () => {
