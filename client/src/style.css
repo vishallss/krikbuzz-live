@@ -3172,3 +3172,161 @@ button:focus-visible {
     gap: 7px;
   }
 }
+
+/* Compact match card spacing */
+.centre .scoreboard {
+  margin-top: 14px;
+  padding: clamp(14px, 2vw, 22px);
+}
+
+.centre .scoreboard > small {
+  padding: 4px 8px;
+}
+
+.centre .match-title {
+  margin: 10px 0 4px;
+}
+
+.centre .score-line {
+  margin-top: 6px;
+}
+
+.centre .score-line h1 {
+  margin-top: 3px;
+  font-size: clamp(52px, 6.5vw, 72px);
+}
+
+.centre .score-meta {
+  margin: 8px 0 10px;
+}
+
+.centre .latest-ball {
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 11px;
+}
+
+.centre .match-player-stats {
+  margin-top: 10px;
+  gap: 9px;
+}
+
+.centre .match-player-stats > div {
+  padding: 9px 11px;
+  gap: 3px;
+}
+
+.centre .over-tracker {
+  margin-top: 9px;
+  gap: 9px;
+}
+
+.centre .scoreboard .push-actions {
+  margin-top: 10px;
+}
+
+.centre .scoreboard .push-actions .push-button {
+  min-height: 40px;
+  padding: 8px 13px;
+}
+
+@media (max-width: 600px) {
+  .centre .scoreboard {
+    padding: 13px;
+  }
+
+  .centre .score-line h1 {
+    font-size: clamp(48px, 13vw, 64px);
+  }
+
+  .centre .match-title {
+    margin-top: 8px;
+  }
+
+  .centre .scoreboard .push-actions .push-button {
+    min-height: 44px;
+  }
+}
+
+/* Match section navigation */
+.centre .tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  padding: 5px;
+  margin: 16px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel, var(--bg));
+  overflow: visible;
+  box-shadow: 0 4px 14px #00000012;
+}
+
+.centre .tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  transition: background .18s ease, color .18s ease, transform .12s ease;
+}
+
+.centre .tabs button svg {
+  flex: 0 0 20px;
+}
+
+.centre .tabs button.selected {
+  color: var(--accent);
+  background: #a9e34b18;
+  border-color: #a9e34b50;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.centre .tabs button:active {
+  transform: scale(.96);
+}
+
+.centre .tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.light .centre .tabs button.selected {
+  background: #47750012;
+  border-color: #47750055;
+}
+
+@media (max-width: 600px) {
+  .centre .tabs {
+    gap: 2px;
+    padding: 4px;
+    border-radius: 11px;
+    margin-top: 10px;
+  }
+
+  .centre .tabs button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 1px;
+    font-size: clamp(9px, 2.5vw, 12px);
+    min-height: 48px;
+  }
+
+  .centre .tabs button svg {
+    width: 17px;
+    height: 17px;
+    flex-basis: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .centre .tabs button {
+    transition: none;
+  }
+}

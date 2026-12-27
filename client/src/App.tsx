@@ -16,6 +16,35 @@ const API =
       __KRiKBUZZ_API_URL__?: string;
     }
   ).__KRiKBUZZ_API_URL__ || "";
+const matchTabs = ["Live", "Scorecard", "Stats", "Predict", "Chat", "Ask"] as const;
+
+const tabIcons: Record<(typeof matchTabs)[number], string> = {
+  Live: "M2 12h4l3-8 5 16 3-8h5",
+  Scorecard: "M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4",
+  Stats: "M4 20h16 M7 16v-5 M12 16V5 M17 16V8",
+  Predict: "M12 3v3 M12 18v3 M3 12h3 M18 12h3 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z",
+  Chat: "M4 5h16v12H9l-5 4z M8 10h8 M8 13h5",
+  Ask: "M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z",
+};
+
+function MatchTabIcon({ name }: { name: (typeof matchTabs)[number] }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={tabIcons[name]} />
+    </svg>
+  );
+}
+
 function ThemeToggle() {
   return (
     <button
@@ -966,15 +995,30 @@ function MatchCentre() {
         {pushState && <small role="status">{pushState}</small>}
       </section>
       <div className="tabs" role="tablist" aria-label="Match centre sections">
-        {["Live", "Scorecard", "Stats", "Predict", "Chat", "Ask"].map((t) => (
+        {matchTabs.map((t, index) => (
           <button
+            type="button"
             role="tab"
+            id={`match-tab-${t}`}
             aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
             className={tab === t ? "selected" : ""}
             key={t}
             onClick={() => setTab(t)}
+            onKeyDown={(event) => {
+              const next =
+                event.key === "ArrowRight" ? (index + 1) % matchTabs.length :
+                event.key === "ArrowLeft" ? (index + matchTabs.length - 1) % matchTabs.length :
+                event.key === "Home" ? 0 :
+                event.key === "End" ? matchTabs.length - 1 : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              setTab(matchTabs[next]);
+              document.getElementById(`match-tab-${matchTabs[next]}`)?.focus();
+            }}
           >
-            {t}
+            <MatchTabIcon name={t} />
+            <span>{t}</span>
           </button>
         ))}
       </div>
